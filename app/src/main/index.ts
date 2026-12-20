@@ -2,7 +2,7 @@ import { app, BrowserWindow, Menu, session } from 'electron'
 import { join } from 'path'
 import { registrarIpc } from './ipc'
 import { relogioReal } from './backup'
-import { urlPermitida } from './rede'
+import { navegacaoPermitida, urlPermitida } from './rede'
 
 /** Defesa extra: nenhuma janela abre outra janela nem carrega ou navega para endereços fora do programa. */
 function bloquearRede(): void {
@@ -11,7 +11,7 @@ function bloquearRede(): void {
   app.on('web-contents-created', (_e, conteudo) => {
     conteudo.setWindowOpenHandler(() => ({ action: 'deny' }))
     conteudo.on('will-navigate', (e, url) => {
-      if (!urlPermitida(url, regra())) e.preventDefault()
+      if (!navegacaoPermitida(url, conteudo.getURL(), regra())) e.preventDefault()
     })
   })
 }

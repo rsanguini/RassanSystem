@@ -1,7 +1,11 @@
 # Como instalar o Sistema Rassan (e primeiros passos)
 
+> **Aviso honesto:** o programa e o instalador foram preparados, mas **ainda não foram testados em um
+> computador Windows de verdade**. Alguns textos, telas e menus podem ser um pouco diferentes do descrito aqui.
+
 O programa funciona **sem internet**. Ele não envia nada para fora do computador: os dados ficam só nas
-pastas `C:\Rassan`. A internet só é necessária para copiar o instalador para o computador (por exemplo,
+pastas `C:\Rassan`. (O Windows pode guardar alguns arquivos técnicos do programa em outros lugares; eles não
+contêm seus dados e não importam para o backup.) A internet só é necessária para copiar o instalador para o computador (por exemplo,
 baixando-o ou levando-o num pen drive).
 
 ## 1. Instalar
@@ -46,7 +50,8 @@ programa.
 
 ## 4. Backup (cópia de segurança)
 
-- O programa faz o backup **sozinho todo dia às 12h30** e **ao ser fechado**. Também há o botão
+- O programa faz o backup **sozinho todo dia às 12h30, desde que esteja aberto e a senha já tenha sido
+  digitada**. **Ao fechar o programa** ele também faz uma cópia. Também há o botão
   **Fazer backup agora** em **Configurações**.
 - Cada backup guarda os dados e uma cópia dos PDFs. Ficam as cópias dos últimos 7 dias, uma por semana nos
   últimos 2 meses e uma por mês depois disso.
@@ -111,10 +116,15 @@ que é Linux):
 - [ ] O instalador é gerado (`npm run dist`) e instala por usuário, com atalhos na Área de Trabalho e no Menu
       Iniciar, ícone com o logo e escolha da pasta de instalação.
 - [ ] `npm run smoke:native` passa; e, depois do `dist`, `node scripts/smoke-native.cjs --packaged
-      dist\win-unpacked\resources` passa (o módulo SQLCipher carrega de `app.asar.unpacked`). Para provar no
-      próprio Electron: `$env:ELECTRON_RUN_AS_NODE='1'; & '.\dist\win-unpacked\Sistema Rassan.exe'
-      scripts\smoke-native.cjs --packaged dist\win-unpacked\resources`. Se falhar com o Electron 45, desça a
-      versão do `electron` em `package.json`.
+      dist\win-unpacked\resources` passa (o módulo SQLCipher carrega de `app.asar.unpacked`).
+- [ ] Prova no próprio Electron 45. O `Sistema Rassan.exe` é um programa de janela: se for chamado direto no
+      PowerShell, ele **não espera nem mostra a saída**, e pareceria que passou. Faça assim, na pasta `app`:
+      1. `$env:ELECTRON_RUN_AS_NODE = '1'`
+      2. `$p = Start-Process -FilePath '.\dist\win-unpacked\Sistema Rassan.exe' -ArgumentList 'scripts\smoke-native.cjs','--packaged','dist\win-unpacked\resources' -Wait -PassThru -RedirectStandardOutput saida.txt -RedirectStandardError erro.txt`
+      3. `Get-Content saida.txt, erro.txt` — tem de aparecer uma linha começando com **OK:**
+      4. `$p.ExitCode` — tem de ser **0**.
+      Se falhar com o Electron 45, desça a versão do `electron` em `package.json`. (É a mesma receita do
+      workflow `build-windows.yml`.)
 - [ ] A janela abre e as telas aparecem certas (nunca foram vistas em uma janela real): entrar, cadastrar,
       ficha, Início, Renovações, Cotações, Sinistros, Cancelamentos, Lixeira, Configurações.
 - [ ] Abrir PDF e abrir a pasta do cliente (`shell.openPath`) e as caixas de escolher PDF e disco externo.

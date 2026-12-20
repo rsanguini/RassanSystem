@@ -10,7 +10,10 @@
  * Com --packaged, o binário .node é carregado de <resources>/app.asar.unpacked/node_modules/... (o que o
  * instalador realmente leva), em vez do que está em node_modules. Para provar também o Electron 45, rode
  * este mesmo script com o executável empacotado:
- *   $env:ELECTRON_RUN_AS_NODE = '1'; & '.\dist\win-unpacked\Sistema Rassan.exe' scripts\smoke-native.cjs --packaged dist\win-unpacked\resources
+ *   $env:ELECTRON_RUN_AS_NODE = '1'
+ *   $p = Start-Process -FilePath '.\dist\win-unpacked\Sistema Rassan.exe' -ArgumentList 'scripts\smoke-native.cjs','--packaged','dist\win-unpacked\resources' -Wait -PassThru -RedirectStandardOutput saida.txt -RedirectStandardError erro.txt
+ *   Get-Content saida.txt, erro.txt; $p.ExitCode   # tem de mostrar "OK: ..." e 0
+ * (O .exe é um programa de janela: chamá-lo direto no PowerShell não espera nem mostra a saída, e pareceria passar.)
  * Mantém a mesma forma de chave de src/main/banco.ts: PRAGMA key = "x'<64 hex>'".
  */
 const { randomBytes } = require('node:crypto')
@@ -21,11 +24,20 @@ const { join, resolve } = require('node:path')
 const MODULO = 'better-sqlite3-multiple-ciphers'
 const CABECALHO_SQLITE = 'SQLite format 3\0'
 
-function falhar(mensagem, causa) {
-  console.error(`FALHOU: ${mensagem}`)
-  if (causa) console.error(`  causa: ${causa instanceof Error ? causa.message : causa}`)
-  process.exit(1)
+/** Falha do teste: lançada (não process.exit) para a limpeza da pasta temporária sempre rodar. */
+class Falha extends Error {
+  constructor(mensagem, causa) {
+    super(mensagem)
+    this.causa = causa
+  }
 }
+
+function falhar(mensagem, causa) {
+  throw new Falha(mensagem, causa)
+}
+
+/** Erro esperado de chave errada: "file is not a database" / SQLITE_NOTADB. */
+const ERRO_CHAVE_ERRADA = /not a database|NOTADB|not an encrypted/i
 
 function lerArgumentos(argv) {
   const i = argv.indexOf('--packaged')
@@ -88,6 +100,7 @@ function main() {
       db.close()
     } catch (e) {
       try { db?.close() } catch { /* já falhou */ }
+      if (e instanceof Falha) throw e
       falhar('não foi possível criar, gravar ou ler o banco criptografado.', e)
     }
 
@@ -102,24 +115,24 @@ function main() {
       db2.close()
       if (n !== 1) falhar(`ao reabrir, a tabela tem ${n} linhas em vez de 1.`)
     } catch (e) {
+      if (e instanceof Falha) throw e
       falhar('não foi possível reabrir o banco com a chave correta.', e)
     }
 
-    // chave errada tem de falhar
-    let abriuComChaveErrada = false
+    // chave errada tem de falhar, e com o erro esperado (não com qualquer erro)
+    let db3
     try {
-      const db3 = new Database(arquivo, { ...opcoes, fileMustExist: true })
-      try {
-        db3.pragma(pragmaChave(randomBytes(32)))
-        db3.prepare('SELECT count(*) FROM sqlite_master').get()
-        abriuComChaveErrada = true
-      } finally {
-        db3.close()
-      }
-    } catch {
-      // esperado: chave errada não abre
+      db3 = new Database(arquivo, { ...opcoes, fileMustExist: true })
+      db3.pragma(pragmaChave(randomBytes(32)))
+      db3.prepare('SELECT count(*) FROM sqlite_master').get()
+      falhar('o banco abriu com uma chave ERRADA: a criptografia não está valendo.')
+    } catch (e) {
+      if (e instanceof Falha) throw e
+      const texto = `${e && e.code ? e.code + ' ' : ''}${e && e.message ? e.message : e}`
+      if (!ERRO_CHAVE_ERRADA.test(texto)) falhar('chave errada deu um erro diferente do esperado ("file is not a database").', e)
+    } finally {
+      try { db3?.close() } catch { /* ignora */ }
     }
-    if (abriuComChaveErrada) falhar('o banco abriu com uma chave ERRADA: a criptografia não está valendo.')
 
     console.log(
       `OK: ${process.platform}-${process.arch}, ${process.versions.electron ? `Electron ${process.versions.electron}` : `Node ${process.versions.node}`}` +
@@ -130,4 +143,15 @@ function main() {
   }
 }
 
-main()
+try {
+  main()
+} catch (e) {
+  process.exitCode = 1
+  if (e instanceof Falha) {
+    console.error(`FALHOU: ${e.message}`)
+    if (e.causa) console.error(`  causa: ${e.causa instanceof Error ? e.causa.message : e.causa}`)
+  } else {
+    console.error('FALHOU: erro inesperado no teste.')
+    console.error(e)
+  }
+}
