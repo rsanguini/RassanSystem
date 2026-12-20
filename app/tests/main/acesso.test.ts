@@ -148,3 +148,42 @@ describe('acesso', () => {
     expect(await b.entrar('nova-senha-123')).toEqual({ ok: true })
   })
 })
+
+describe('acesso: chave e banco fechado para restaurar', () => {
+  it('obterChave devolve a chave mestra (cópia) enquanto aberto e falha fechado', async () => {
+    const a = novo()
+    await a.criarAcesso('senha-bem-forte')
+    const k = a.obterChave()
+    expect(k.length).toBe(32)
+    const { abrirBanco } = await import('@/main/banco')
+    a.fechar()
+    expect(() => a.obterChave()).toThrow()
+    abrirBanco(join(raiz, 'rassan.db'), k).close()
+  })
+
+  it('comBancoFechado: fecha durante a tarefa e, se der certo, deixa fechado', async () => {
+    const a = novo()
+    await a.criarAcesso('senha-bem-forte')
+    let abertoDurante: boolean | null = null
+    const r = await a.comBancoFechado(async (chave) => {
+      abertoDurante = a.aberto()
+      expect(chave.length).toBe(32)
+      return 'ok'
+    })
+    expect(r).toBe('ok')
+    expect(abertoDurante).toBe(false)
+    expect(a.aberto()).toBe(false)
+  })
+
+  it('comBancoFechado: se a tarefa falhar, reabre o banco e repassa o erro', async () => {
+    const a = novo()
+    await a.criarAcesso('senha-bem-forte')
+    await expect(a.comBancoFechado(async () => { throw new Error('falhou') })).rejects.toThrow('falhou')
+    expect(a.aberto()).toBe(true)
+    a.obterDb().prepare('SELECT count(*) FROM clientes').get()
+  })
+
+  it('comBancoFechado sem banco aberto: recusa', async () => {
+    await expect(novo().comBancoFechado(async () => 1)).rejects.toThrow()
+  })
+})

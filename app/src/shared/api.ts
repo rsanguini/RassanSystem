@@ -17,6 +17,47 @@ export type ResultadoTrocaSenha =
 
 export const SENHA_MINIMA = 8
 
+// ---- Backup ----
+/** Carimbo de backup: AAAA-MM-DD-HHMM (hora local). */
+export type Carimbo = string
+
+export interface ResultadoBackup {
+  /** cópia do banco gravada e conferida na pasta Backups deste computador */
+  local: boolean
+  /** cópia do banco gravada e conferida no disco externo (false se não há disco configurado ou conectado) */
+  externo: boolean
+  /** a cópia local abriu com a chave e passou no PRAGMA integrity_check */
+  conferido: boolean
+  /** nome do arquivo do banco (rassan-AAAA-MM-DD-HHMM.db) */
+  arquivo: string
+  /** PDFs copiados para o espelho (local + externo) e quantos não puderam ser copiados */
+  pdfsCopiados: number
+  falhasPdf: number
+  /** problemas não fatais, em português (ex.: cópia velha que não pôde ser apagada) */
+  avisos: string[]
+}
+
+export interface EstadoBackup {
+  ultimoLocal: Carimbo | null
+  ultimoExterno: Carimbo | null
+  /** pasta do disco externo configurada, ou null */
+  pastaExterna: string | null
+  externoConectado: boolean
+  /** disco configurado e (nunca recebeu cópia ou está há mais de 7 dias sem cópia) */
+  externoAtrasado: boolean
+  diasSemExterno: number | null
+}
+
+export interface ItemBackup {
+  /** "local:AAAA-MM-DD-HHMM", "externo:..." ou "antes:..." — é isto que se manda para restaurarBackup */
+  id: string
+  carimbo: Carimbo
+  /** local = pasta Backups; externo = disco externo; antes = estado salvo antes de uma restauração */
+  origem: 'local' | 'externo' | 'antes'
+}
+
+export type ResultadoPastaExterna = { ok: true; estado: EstadoBackup } | { ok: false; motivo: 'cancelado' | 'pasta_invalida' }
+
 /** Contrato único entre main (ipc) e renderer (window.api). Tarefas futuras estendem esta interface. */
 export interface Api {
   estadoInicial(): Promise<'primeiro_acesso' | 'bloqueado'>
@@ -70,4 +111,13 @@ export interface Api {
   listarDocumentosSinistro(id: number): Promise<Documento[]>
   /** Cancelados e "não renovou". Reativar usa `reativarContrato` (cancelado) ou `marcarRenovacao(id, 'sem_contato')`. */
   listarCancelados(): Promise<ItemCancelado[]>
+  // Backup e restauração. O renderer nunca manda caminhos: a pasta externa vem da caixa de diálogo do main
+  // e a restauração recebe só o id de um item de listarBackups.
+  obterEstadoBackup(): Promise<EstadoBackup>
+  fazerBackupAgora(): Promise<ResultadoBackup>
+  escolherPastaExterna(): Promise<ResultadoPastaExterna>
+  removerPastaExterna(): Promise<EstadoBackup>
+  listarBackups(): Promise<ItemBackup[]>
+  /** Guarda o estado atual, troca o banco pelo backup e reinicia o programa (não volta se der certo). */
+  restaurarBackup(id: string): Promise<void>
 }

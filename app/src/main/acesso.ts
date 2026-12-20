@@ -70,6 +70,8 @@ export function criarServicoAcesso(raizDados: string) {
   const caminhoChaves = join(raizDados, NOME_CHAVES)
   const caminhoBanco = join(raizDados, NOME_BANCO)
   let db: Db | null = null
+  // chave mestra do banco aberto (já está na memória do SQLite); serve para conferir backups e restaurar
+  let chave: Buffer | null = null
 
   function fechar(): void {
     try {
@@ -78,16 +80,18 @@ export function criarServicoAcesso(raizDados: string) {
       // já fechado
     }
     db = null
+    chave = null
   }
 
   /** Abre (nunca cria) o banco existente. */
-  function abrirExistente(chave: Buffer): 'ok' | 'banco_ilegivel' {
+  function abrirExistente(chave_: Buffer): 'ok' | 'banco_ilegivel' {
     fechar()
     let aberto: Db | undefined
     try {
-      aberto = abrirBanco(caminhoBanco, chave)
+      aberto = abrirBanco(caminhoBanco, chave_)
       migrar(aberto)
       db = aberto
+      chave = Buffer.from(chave_)
       // Início do programa (só aqui, nunca em temporizador): remove da Lixeira quem passou de 90 dias.
       // Uma falha na limpeza não pode impedir a entrada.
       try {
@@ -128,6 +132,7 @@ export function criarServicoAcesso(raizDados: string) {
       }
       fechar()
       db = novo
+      chave = Buffer.from(chaveMestra)
     } catch (erro) {
       // Nada de real existe ainda: desfaz o que foi criado para não deixar meio acesso.
       fechar()
@@ -190,6 +195,26 @@ export function criarServicoAcesso(raizDados: string) {
     trocarSenha,
     fechar,
     aberto: () => db !== null,
+    /** Cópia da chave mestra do banco aberto (para conferir e restaurar backups). */
+    obterChave: (): Buffer => {
+      if (!db || !chave) throw new Error('O banco está fechado.')
+      return Buffer.from(chave)
+    },
+    /**
+     * Fecha o banco e roda `tarefa` (restauração). Se a tarefa falhar, reabre o mesmo banco com a mesma chave;
+     * se der certo, deixa fechado (o programa reinicia em seguida).
+     */
+    comBancoFechado: async <T>(tarefa: (chave: Buffer) => Promise<T>): Promise<T> => {
+      if (!db || !chave) throw new Error('O banco está fechado.')
+      const k = Buffer.from(chave)
+      fechar()
+      try {
+        return await tarefa(Buffer.from(k))
+      } catch (erro) {
+        abrirExistente(k)
+        throw erro
+      }
+    },
     /** Para as próximas tarefas (repositórios) no processo main. */
     obterDb: (): Db => {
       if (!db) throw new Error('O banco está fechado.')

@@ -47,7 +47,13 @@ const api: Api = {
   listarSinistros: chamar('listarSinistros') as Api['listarSinistros'],
   listarSinistrosDoContrato: chamar('listarSinistrosDoContrato') as Api['listarSinistrosDoContrato'],
   listarDocumentosSinistro: chamar('listarDocumentosSinistro') as Api['listarDocumentosSinistro'],
-  listarCancelados: chamar('listarCancelados') as Api['listarCancelados']
+  listarCancelados: chamar('listarCancelados') as Api['listarCancelados'],
+  obterEstadoBackup: chamar('obterEstadoBackup') as Api['obterEstadoBackup'],
+  fazerBackupAgora: chamar('fazerBackupAgora') as Api['fazerBackupAgora'],
+  escolherPastaExterna: chamar('escolherPastaExterna') as Api['escolherPastaExterna'],
+  removerPastaExterna: chamar('removerPastaExterna') as Api['removerPastaExterna'],
+  listarBackups: chamar('listarBackups') as Api['listarBackups'],
+  restaurarBackup: chamar('restaurarBackup') as Api['restaurarBackup']
 }
 
 contextBridge.exposeInMainWorld('api', api)

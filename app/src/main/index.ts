@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Menu } from 'electron'
 import { join } from 'path'
 import { registrarIpc } from './ipc'
+import { relogioReal } from './backup'
 
 function criarJanela(): void {
   const janela = new BrowserWindow({
@@ -28,7 +29,19 @@ function criarJanela(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  const acesso = registrarIpc()
+  const { acesso, backup } = registrarIpc()
+  // Agendamento das 12h30: começa quando o banco abre (depois do login) e para quando fecha.
+  let agenda: { parar(): void } | null = null
+  const vigiar = setInterval(() => {
+    if (acesso.aberto() && !agenda) {
+      agenda = backup.iniciarAgendamento(relogioReal, (e) => console.error('Backup automático falhou:', e))
+    } else if (!acesso.aberto() && agenda) {
+      agenda.parar()
+      agenda = null
+    }
+  }, 2000)
+  // Backup final ao fechar: segura a saída uma vez, espera no máximo 60 s e sai.
+  app.on('before-quit', backup.criarAoSair(() => app.quit(), relogioReal))
   app.on('second-instance', () => {
     const [janela] = BrowserWindow.getAllWindows()
     if (janela) {
@@ -41,5 +54,9 @@ if (!app.requestSingleInstanceLock()) {
     criarJanela()
   })
   app.on('window-all-closed', () => app.quit())
-  app.on('will-quit', () => acesso.fechar())
+  app.on('will-quit', () => {
+    clearInterval(vigiar)
+    agenda?.parar()
+    acesso.fechar()
+  })
 }

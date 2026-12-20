@@ -11,3 +11,10 @@ export const NOME_CHAVES = 'chaves.json'
 /** Pasta dos PDFs dos clientes. No Windows é sempre C:\Rassan\Clientes (spec); fora dele, só para desenvolvimento. */
 export const RAIZ_CLIENTES =
   process.platform === 'win32' ? 'C:\\Rassan\\Clientes' : join(homedir(), 'Rassan', 'Clientes')
+
+/** Pasta dos backups (banco datado, chaves e espelho dos PDFs). No Windows é sempre C:\Rassan\Backups (spec). */
+export const RAIZ_BACKUPS =
+  process.platform === 'win32' ? 'C:\\Rassan\\Backups' : join(homedir(), 'Rassan', 'Backups')
+
+/** Configuração do backup (pasta do disco externo). Não é segredo; fica em RAIZ_DADOS. */
+export const NOME_CONFIG_BACKUP = 'config-backup.json'

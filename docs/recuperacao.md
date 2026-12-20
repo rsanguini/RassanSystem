@@ -1,0 +1,37 @@
+# Como recuperar os dados (computador novo, banco perdido ou estragado)
+
+Você precisa de **duas coisas**:
+
+1. Uma pasta de backup: `C:\Rassan\Backups` (se o computador ainda funciona) ou a pasta escolhida
+   no disco externo. Nela ficam arquivos como:
+   - `rassan-2026-12-20-1230.db` — os dados (criptografados), um por backup;
+   - `chaves-2026-12-20-1230.json` — as chaves, com o mesmo horário no nome;
+   - pasta `Clientes` — cópia dos PDFs.
+2. A **senha** do programa **ou** o **código de recuperação** impresso no primeiro uso.
+
+Sem a senha e sem o código, os dados não podem ser abertos por ninguém (é assim que eles ficam protegidos).
+
+## Passo a passo
+
+1. Instale o programa, mas **não abra ainda** (se abrir e ele pedir para criar uma senha, feche sem criar).
+2. Crie as pastas `C:\Rassan\Dados` e `C:\Rassan\Clientes`, se não existirem.
+3. Na pasta de backup, escolha o horário mais recente. Copie:
+   - `chaves-AAAA-MM-DD-HHMM.json` para `C:\Rassan\Dados\` e renomeie a cópia para **`chaves.json`**;
+   - `rassan-AAAA-MM-DD-HHMM.db` (o do **mesmo horário**) para `C:\Rassan\Dados\` e renomeie para **`rassan.db`**.
+   Copie, não mova: os originais continuam no backup.
+4. Copie o conteúdo da pasta `Clientes` do backup para `C:\Rassan\Clientes`.
+5. Abra o programa e entre com a senha. Se não lembrar a senha, clique **Esqueci a senha** e use o
+   código de recuperação para criar uma nova.
+6. Confira alguns clientes e abra alguns PDFs. Faça um backup em Configurações e, se for o caso,
+   escolha o disco externo de novo.
+
+## Se der errado
+
+- "Senha incorreta": cada `chaves-*.json` abre com a senha que valia **no dia daquele backup**. Se a senha
+  foi trocada depois, use a senha antiga ou o código de recuperação (que nunca muda).
+- "Não foi possível abrir os dados": o `rassan.db` copiado pode estar estragado. Repita o passo 3
+  com o backup do horário anterior (os mais antigos continuam guardados: últimos 7 dias, um por
+  semana nos últimos 2 meses e um por mês antes disso).
+- No mesmo computador, o `chaves.json` que já está em `C:\Rassan\Dados` também serve para qualquer
+  backup (a chave dos dados nunca muda); nesse caso basta trocar o `rassan.db`. Antes, mova o
+  `rassan.db` atual para outra pasta em vez de apagá-lo.

@@ -1,7 +1,9 @@
-import { dialog, ipcMain, shell } from 'electron'
+import { app, dialog, ipcMain, shell } from 'electron'
 import type { Api } from '@/shared/api'
 import { criarServicoAcesso, type ServicoAcesso } from './acesso'
-import { RAIZ_CLIENTES, RAIZ_DADOS } from './config'
+import { RAIZ_BACKUPS, RAIZ_CLIENTES, RAIZ_DADOS } from './config'
+import { criarServicoBackup, type ServicoBackup } from './servicoBackup'
+import { agoraLocal } from '@/shared/data'
 import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
 import { listarDocumentos, listarDocumentosCotacao, listarDocumentosSinistro, obterDocumento } from './repos/documentos'
 import { exigirHoje } from './guardas'
@@ -26,12 +28,16 @@ export const CANAIS: (keyof Api)[] = [
   'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio',
   'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao',
   'abrirSinistro', 'mudarSituacaoSinistro', 'listarSinistros', 'listarSinistrosDoContrato', 'listarDocumentosSinistro',
-  'listarCancelados'
+  'listarCancelados',
+  'obterEstadoBackup', 'fazerBackupAgora', 'escolherPastaExterna', 'removerPastaExterna', 'listarBackups', 'restaurarBackup'
 ]
 
-/** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto). */
-export function registrarIpc(): ServicoAcesso {
+/** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto) e o de backup. */
+export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup } {
   const acesso = criarServicoAcesso(RAIZ_DADOS)
+  const backup = criarServicoBackup({
+    acesso, raizDados: RAIZ_DADOS, raizClientes: RAIZ_CLIENTES, pastaBackups: RAIZ_BACKUPS, agora: () => agoraLocal()
+  })
   const db = () => acesso.obterDb()
   // Só se anexa um caminho que a caixa de diálogo acabou de devolver (o renderer não escolhe caminhos sozinho).
   const escolhidos = new Set<string>()
@@ -92,12 +98,29 @@ export function registrarIpc(): ServicoAcesso {
       if (!d) throw new Error('Documento não encontrado.')
       await abrir(caminhoDoDocumento(RAIZ_CLIENTES, d.caminhoRelativo)) // recusa o que sair de RAIZ_CLIENTES
     },
-    abrirPastaCliente: async (clienteId) => abrir(pastaDoCliente(db(), RAIZ_CLIENTES, clienteId))
+    abrirPastaCliente: async (clienteId) => abrir(pastaDoCliente(db(), RAIZ_CLIENTES, clienteId)),
+    obterEstadoBackup: async () => backup.estado(),
+    fazerBackupAgora: async () => backup.fazerAgora(),
+    // a pasta vem só da caixa de diálogo do main; o renderer nunca manda caminho
+    escolherPastaExterna: async () => {
+      const r = await dialog.showOpenDialog({ title: 'Escolher disco externo', properties: ['openDirectory', 'createDirectory'] })
+      if (r.canceled || r.filePaths.length === 0) return { ok: false, motivo: 'cancelado' }
+      if (!backup.definirPastaExterna(r.filePaths[0])) return { ok: false, motivo: 'pasta_invalida' }
+      return { ok: true, estado: backup.estado() }
+    },
+    removerPastaExterna: async () => backup.removerPastaExterna(),
+    listarBackups: async () => backup.listar(),
+    restaurarBackup: async (id) => {
+      await backup.restaurar(id) // valida o id (sem caminhos), guarda o estado atual, troca o banco
+      // não exercitado nos testes (sem Electron): reinicia para abrir o banco restaurado
+      app.relaunch()
+      app.exit(0)
+    }
   }
   for (const canal of CANAIS) {
     ipcMain.handle(`api:${canal}`, (_evento, ...args: unknown[]) =>
       (api[canal] as (...a: unknown[]) => unknown)(...args)
     )
   }
-  return acesso
+  return { acesso, backup }
 }

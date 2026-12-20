@@ -17,3 +17,9 @@ export function dataISOValida(s: unknown): s is string {
   const dt = new Date(Date.UTC(a, m - 1, d))
   return dt.getUTCFullYear() === a && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
+
+/** Data e hora locais como AAAA-MM-DDTHH:MM (para carimbos de backup). Nunca toISOString(), que converte para UTC. */
+export function agoraLocal(agora: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${hojeISO(agora)}T${p(agora.getHours())}:${p(agora.getMinutes())}`
+}

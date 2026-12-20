@@ -3,6 +3,7 @@ import logo from './assets/logo-branca.png'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
 import { Cancelamentos } from './telas/Cancelamentos'
 import { Clientes } from './telas/Clientes'
+import { Configuracoes } from './telas/Configuracoes'
 import { Cotacoes } from './telas/Cotacoes'
 import { Inicio } from './telas/Inicio'
 import { Lixeira } from './telas/Lixeira'
@@ -52,6 +53,7 @@ function Shell() {
             <Inicio
               aoAbrirRenovacoes={(f) => { setFaixa(f); ir('renovacoes') }}
               aoAbrirCotacoes={() => ir('cotacoes')}
+              aoAbrirConfiguracoes={() => ir('config')}
             />
           ) : atual === 'renovacoes' ? (
             <Renovacoes
@@ -69,7 +71,7 @@ function Shell() {
           ) : atual === 'lixeira' ? (
             <Lixeira />
           ) : (
-            <p style={{ color: '#5B6672' }}>Em construção</p>
+            <Configuracoes aoAbrirLixeira={() => ir('lixeira')} />
           )}
         </div>
       </main>

@@ -162,16 +162,22 @@ describe('menu', () => {
     expect(aoSelecionar).toHaveBeenCalledWith('lixeira')
   })
 
-  it('shell mostra "Em construção" por item', async () => {
+  it('Configurações abre a tela de backup (não há mais telas "Em construção")', async () => {
     const u = userEvent.setup()
-    instalar()
+    instalar({
+      obterEstadoBackup: vi.fn().mockResolvedValue({
+        ultimoLocal: null, ultimoExterno: null, pastaExterna: null, externoConectado: false, externoAtrasado: false, diasSemExterno: null
+      })
+    })
     render(<App />)
     await u.type(await screen.findByLabelText('Senha'), 'senha-12345')
     await u.click(screen.getByRole('button', { name: 'Entrar' }))
     await screen.findByRole('navigation')
     await u.click(screen.getByRole('button', { name: 'Configurações' }))
     expect(screen.getByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
-    expect(screen.getByText('Em construção')).toBeInTheDocument()
+    expect(screen.queryByText('Em construção')).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Fazer backup agora' })).toBeInTheDocument()
+    expect(screen.getByText('Apagou um cliente sem querer? Use a Lixeira.')).toBeInTheDocument()
   })
 
   it('Sinistros e Cancelamentos têm tela própria no menu', async () => {
