@@ -62,7 +62,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 
 ---
 
-### Tarefa 1: Projeto base e identidade visual (Etapa 1)
+### Task 1: Projeto base e identidade visual (Etapa 1)
 
 **Files:**
 - Create: projeto electron-vite (template react-ts) em `/home/claude/rassan/app`, `src/renderer/tema.css`, `src/renderer/componentes/Botao.tsx`, `tests/ui/Botao.test.tsx`
@@ -76,7 +76,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 4:** `npm test` passa e `npm run dev` abre uma janela vazia com o tema.
 - [ ] **Passo 5:** Commit `base do projeto`.
 
-### Tarefa 2: Regras puras do domínio (Etapas 1 e 3)
+### Task 2: Regras puras do domínio (Etapas 1 e 3)
 
 **Files:** Create `src/shared/tipos.ts`, `src/shared/dominio.ts`; Test `tests/shared/dominio.test.ts`
 
@@ -95,7 +95,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 3:** Implementar em `dominio.ts`; aritmética de datas com `Date.UTC` sobre as partes da string, sem fuso local.
 - [ ] **Passo 4:** Rodar e ver passar. **Passo 5:** Commit `regras do domínio`.
 
-### Tarefa 3: Senha, chave mestra e código de recuperação (Etapa 1)
+### Task 3: Senha, chave mestra e código de recuperação (Etapa 1)
 
 **Files:** Create `src/main/cripto.ts`; Test `tests/main/cripto.test.ts`
 
@@ -110,7 +110,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes: senha correta devolve a mesma chave; senha errada lança `SenhaIncorreta`; código aceita maiúsculas/minúsculas e hífens; após `trocarSenha`, a senha antiga falha e a nova abre a mesma chave; código de recuperação tem 5 grupos de 5 caracteres sem `0O1I`.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar: chave mestra de 32 bytes aleatórios; `scrypt` deriva a chave de cada segredo; AES-256-GCM embrulha a chave mestra (uma cópia por senha, outra por código). **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 4: Banco criptografado e esquema (Etapas 1 e 2)
+### Task 4: Banco criptografado e esquema (Etapas 1 e 2)
 
 **Files:** Create `src/main/banco.ts`, `src/main/migracoes/001_inicial.sql`; Test `tests/main/banco.test.ts`
 
@@ -122,7 +122,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes: banco criado com a chave abre de novo com a mesma chave; com chave diferente lança `BancoIlegivel`; arquivo truncado lança `BancoIlegivel` e **não** é alterado (comparar hash antes e depois); `migrar` é idempotente; o conteúdo do arquivo no disco não contém o texto de um nome inserido.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar com `better-sqlite3-multiple-ciphers` (`pragma key`, `foreign_keys=on`) e controle de versão em `PRAGMA user_version`. **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 5: Primeira abertura, login e estrutura do app (Etapa 1)
+### Task 5: Primeira abertura, login e estrutura do app (Etapa 1)
 
 **Files:** Create `src/shared/api.ts`, `src/main/index.ts`, `src/main/ipc.ts`, `src/preload/index.ts`, `src/renderer/App.tsx`, `src/renderer/telas/PrimeiroAcesso.tsx`, `Login.tsx`, `src/renderer/componentes/Menu.tsx`; Test `tests/ui/acesso.test.tsx`
 
@@ -133,7 +133,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes de UI com `window.api` simulada: primeiro acesso exige senha com 8+ caracteres e confirmação igual; mostra o código de recuperação e só avança após marcar "Imprimi ou guardei o código"; login com senha errada mostra "Senha incorreta."; `banco_ilegivel` mostra "Não foi possível abrir os dados. Restaure um backup em Configurações." sem apagar nada.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar telas conforme `Login.dc.html` do protótipo; `main` cria `C:\Rassan\Dados\` e `chaves.json`; janela única, sem menu do Electron, sem DevTools em produção. **Passo 4:** Ver passar e testar manualmente o fluxo no `npm run dev`. **Passo 5:** Commit.
 
-### Tarefa 6: Clientes, busca, ficha e Lixeira (Etapa 1)
+### Task 6: Clientes, busca, ficha e Lixeira (Etapa 1)
 
 **Files:** Create `src/main/repos/clientes.ts`, `lixeira.ts`, `src/renderer/telas/Clientes.tsx`, `Ficha.tsx`, `Lixeira.tsx`; Test `tests/main/clientes.test.ts`, `tests/ui/clientes.test.tsx`
 
@@ -143,7 +143,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes: cadastro só com nome e telefone funciona; sem contato é recusado; CPF repetido (com ou sem pontuação) devolve o duplicado e a tela mostra o aviso mas permite continuar; busca `joao` acha `João`; busca por placa acha o cliente; cliente na lixeira some de `buscarClientes` e volta com `restaurarCliente`; `esvaziarVencidos('2027-03-11')` remove quem foi apagado em `2026-12-10` e mantém quem foi apagado em `2026-12-20`; mover para a Lixeira pede confirmação na tela.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar repositório, IPC e telas (chips de filtro Todos/Pessoa/Empresa/Vence em 30 dias como no protótipo). **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 7: Contratos, campos por produto e beneficiários (Etapa 2)
+### Task 7: Contratos, campos por produto e beneficiários (Etapa 2)
 
 **Files:** Create `src/shared/produtos.ts`, `src/main/repos/contratos.ts`, `beneficiarios.ts`, `src/renderer/componentes/FormContrato.tsx`; Test `tests/main/contratos.test.ts`
 
@@ -153,7 +153,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes: contrato de automóvel guarda placa, modelo, ano e proteção em `campos_produto`; produto fora da lista é recusado; cancelar muda a situação, grava data e motivo no histórico e não remove a linha; reativar volta a "ativo" e registra no histórico; `vidasAtivas` não conta quem tem data de saída; plano de saúde exige data de aniversário do contrato.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar; a ficha lista contratos com selos de vencimento (`faixaVencimento`) e, para planos empresariais, a tabela de beneficiários (mostra 4, com "ver todos"). **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 8: PDFs nas pastas do Windows (Etapa 2)
+### Task 8: PDFs nas pastas do Windows (Etapa 2)
 
 **Files:** Create `src/main/arquivos.ts`, `src/main/repos/documentos.ts`; Test `tests/main/arquivos.test.ts`
 
@@ -164,7 +164,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes em pasta temporária: cliente `Maria/Silva: ` cria pasta válida; dois clientes "Maria Silva" ficam em pastas diferentes; dois PDFs com o mesmo nome viram `...pdf` e `... (2).pdf` sem sobrescrever; arquivo que não é PDF é recusado; o original continua onde estava; caminho gravado no banco é relativo à raiz.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar; botões "Anexar PDF", "Abrir PDF" e "Abrir pasta" na ficha. **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 9: Início, vencimentos e Renovações (Etapa 3)
+### Task 9: Início, vencimentos e Renovações (Etapa 3)
 
 **Files:** Create `src/main/repos/renovacoes.ts`, `src/renderer/telas/Inicio.tsx`, `Renovacoes.tsx`; Test `tests/main/renovacoes.test.ts`, `tests/ui/renovacoes.test.tsx`
 
@@ -175,7 +175,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 1:** Testes: `renovar` cria contrato novo ligado ao antigo e o antigo continua visível; `marcarRenovacao('renovado')` não cria vigência sozinha (a tela abre o formulário de nova vigência); "não renovou" aparece em Cancelamentos com tipo "Não renovou". UI: padrão ordena por urgência e recolhe concluídos em "Ver concluídos (n)"; filtro de situação e de produto; ordenar por nome; ao marcar, o item fica destacado por 1,8 s antes de mudar de lugar (teste com timers falsos); cartões do Início contam 30 dias, 31 a 60 e cotações para retornar; o contador usa `hoje` do relógio local e recalcula quando passa da meia-noite com o programa aberto.
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar conforme o protótipo. **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 10: Cotações (Etapa 4)
+### Task 10: Cotações (Etapa 4)
 
 **Files:** Create `src/main/repos/cotacoes.ts`, `src/renderer/telas/Cotacoes.tsx`; Test `tests/main/cotacoes.test.ts`
 
@@ -184,7 +184,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 
 - [ ] **Passo 1:** Testes: perdida sem motivo é recusada; fechar cria contrato com os mesmos cliente e produto e os documentos aparecem nele; cotação perdida guarda o motivo; lista de "para retornar" ordena por data. **Passo 2:** Ver falhar. **Passo 3:** Implementar quadro com cinco colunas e botões de avanço do protótipo; confirmação ao marcar perdida. **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 11: Sinistros e Cancelamentos (Etapa 4)
+### Task 11: Sinistros e Cancelamentos (Etapa 4)
 
 **Files:** Create `src/main/repos/sinistros.ts`, `src/renderer/telas/Sinistros.tsx`, `Cancelamentos.tsx`; Test `tests/main/sinistros.test.ts`
 
@@ -193,7 +193,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 
 - [ ] **Passo 1:** Testes: sinistro fica ligado ao contrato e aparece na ficha; mudar situação grava histórico; ordem lista abertos antes de pagos; cancelado e não renovado aparecem juntos com o tipo certo; reativar tira da lista. **Passo 2:** Ver falhar. **Passo 3:** Implementar; PDFs do sinistro usam `anexarPdf` com tipo "outro". **Passo 4:** Ver passar. **Passo 5:** Commit.
 
-### Tarefa 12: Backup, restauração e agendamento (Etapa 5)
+### Task 12: Backup, restauração e agendamento (Etapa 5)
 
 **Files:** Create `src/shared/retencao.ts`, `src/main/backup.ts`, `src/renderer/telas/Configuracoes.tsx`; Test `tests/shared/retencao.test.ts`, `tests/main/backup.test.ts`
 
@@ -209,7 +209,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 2:** Ver falhar. **Passo 3:** Implementar; Configurações mostra último backup (local e externo), botão "Fazer backup agora" e "Restaurar de um backup" com texto "Apagou um cliente sem querer? Use a Lixeira". O Início mostra o aviso quando o externo passa de 7 dias. **Passo 4:** Ver passar.
 - [ ] **Passo 5 (portão manual):** com dados de exemplo, fazer backup, apagar o banco, restaurar e conferir clientes e PDFs; repetir com o disco externo removido no meio. Só com isso OK dados reais podem entrar. **Passo 6:** Commit.
 
-### Tarefa 13: Instalador e verificação final (Etapas 5 e 6)
+### Task 13: Instalador e verificação final (Etapas 5 e 6)
 
 **Files:** Create `electron-builder.yml`, `docs/instalacao.md`; Test `tests/ui/fluxo-completo.test.ts`
 
@@ -218,7 +218,7 @@ tests/                         espelha src (vitest); tests/ui para telas
 - [ ] **Passo 3:** Configurar `electron-builder` (NSIS, instalação por usuário, atalho na área de trabalho, ícone com o logo); `npm run dist` gera o `.exe`. Verificar que não há requisições de rede (sem internet o programa abre e funciona).
 - [ ] **Passo 4:** `docs/instalacao.md` em português: instalar, primeira abertura, onde ficam as pastas, como guardar o código de recuperação, como conectar o HD externo, ativar BitLocker (Windows Pro) ou criptografia do dispositivo. **Passo 5:** Commit.
 
-### Tarefa 14: Importação das pastas atuais (Etapa 6; só depois da Tarefa 12)
+### Task 14: Importação das pastas atuais (Etapa 6; só depois da Tarefa 12)
 
 **Files:** Create `src/main/importador.ts`, `src/renderer/telas/Importar.tsx`; Test `tests/main/importador.test.ts`
 
