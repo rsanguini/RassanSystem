@@ -35,6 +35,14 @@ export interface ResultadoBackup {
   falhasPdf: number
   /** problemas não fatais, em português (ex.: cópia velha que não pôde ser apagada) */
   avisos: string[]
+  /** por que o externo não foi feito: nenhum disco configurado, disco não encontrado, ou a cópia falhou; null se deu certo */
+  externoMotivo: 'sem_disco' | 'desconectado' | 'falhou' | null
+}
+
+export interface FalhaBackup {
+  mensagem: string
+  /** AAAA-MM-DDTHH:MM local */
+  quando: string
 }
 
 export interface EstadoBackup {
@@ -46,6 +54,12 @@ export interface EstadoBackup {
   /** disco configurado e (nunca recebeu cópia ou está há mais de 7 dias sem cópia) */
   externoAtrasado: boolean
   diasSemExterno: number | null
+  /** dias desde o último backup local (carimbos no futuro são ignorados) */
+  diasSemLocal: number | null
+  /** último backup local com mais de 2 dias */
+  localAtrasado: boolean
+  /** última falha do backup automático (12h30 ou ao fechar), em memória; some quando um backup dá certo */
+  ultimaFalha: FalhaBackup | null
 }
 
 export interface ItemBackup {
@@ -55,6 +69,19 @@ export interface ItemBackup {
   /** local = pasta Backups; externo = disco externo; antes = estado salvo antes de uma restauração */
   origem: 'local' | 'externo' | 'antes'
 }
+
+/** Senha ou código de recuperação, para desbloquear a chave na tela de entrada. */
+export type SegredoAcesso = { tipo: 'senha' | 'codigo'; valor: string }
+
+export interface ListaSemBanco {
+  /** false se chaves.json falta ou está estragado: então só aparecem conjuntos com cópia das chaves */
+  temChaves: boolean
+  itens: ItemBackup[]
+}
+
+export type ResultadoRestaurarSemBanco =
+  | { ok: true }
+  | { ok: false; motivo: 'senha_incorreta' | 'codigo_incorreto' | 'sem_chaves' | 'chaves_invalidas' }
 
 export type ResultadoPastaExterna = { ok: true; estado: EstadoBackup } | { ok: false; motivo: 'cancelado' | 'pasta_invalida' }
 
@@ -120,4 +147,8 @@ export interface Api {
   listarBackups(): Promise<ItemBackup[]>
   /** Guarda o estado atual, troca o banco pelo backup e reinicia o programa (não volta se der certo). */
   restaurarBackup(id: string): Promise<void>
+  // Tela de entrada (banco ausente ou estragado). Só funcionam com o banco FECHADO; depois de entrar, use as de cima.
+  listarBackupsSemBanco(): Promise<ListaSemBanco>
+  /** Desbloqueia com senha ou código, guarda o estado atual, restaura e reinicia (não volta se der certo). */
+  restaurarSemBanco(id: string, segredo: SegredoAcesso): Promise<ResultadoRestaurarSemBanco>
 }

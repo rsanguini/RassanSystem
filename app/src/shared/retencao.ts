@@ -94,7 +94,7 @@ const semana = (iso: string) => Math.floor((diaNumero(iso) - 4) / 7)
  * - todas dos últimos 7 dias (hoje e os 6 dias anteriores; datas no futuro também);
  * - da faixa até 2 meses atrás: a mais antiga de cada semana (segunda a domingo);
  * - antes disso: a mais antiga de cada mês;
- * - sempre a mais recente; data ilegível nunca é descartada.
+ * - sempre a mais recente que não está no futuro; data futura ou ilegível nunca é descartada.
  * Escolher a mais antiga de cada grupo é estável: a cópia guardada não muda de um dia para o outro.
  */
 export function selecionarParaManter(copias: { arquivo: string; criadaEm: string }[], hoje: string): string[] {
@@ -108,7 +108,9 @@ export function selecionarParaManter(copias: { arquivo: string; criadaEm: string
   const ordem = [...validas].sort((a, b) =>
     a.criadaEm < b.criadaEm ? -1 : a.criadaEm > b.criadaEm ? 1 : a.arquivo < b.arquivo ? -1 : a.arquivo > b.arquivo ? 1 : 0
   )
-  manter.add(ordem[ordem.length - 1].arquivo)
+  // "a mais recente" é a mais nova que não está no futuro (relógio errado); as futuras ficam de qualquer jeito
+  const naoFuturas = ordem.filter((c) => c.criadaEm.slice(0, 10) <= hoje)
+  manter.add((naoFuturas.length ? naoFuturas : ordem)[(naoFuturas.length ? naoFuturas : ordem).length - 1].arquivo)
   const limite7 = deNumero(diaNumero(hoje) - 6)
   const limite2m = mesesAntes(hoje, 2)
   const grupos = new Set<string>()

@@ -25,20 +25,25 @@ Anote a data e marque cada item. Se algum item falhar, pare e avise o desenvolve
 
 ## 2. Apagar o banco e restaurar
 
+Primeiro, a restauração pela tela de entrada (é o que se usa quando os dados não abrem):
+
 - [ ] Feche o programa (ele faz mais um backup ao fechar; espere fechar).
-- [ ] Em `C:\Rassan\Dados`, **mova** o arquivo `rassan.db` para a Área de Trabalho (não apague).
-- [ ] Abra o programa e digite a senha. Deve aparecer a mensagem
-      "Não foi possível abrir os dados. Restaure um backup em Configurações."
-      Nesta versão, com o banco faltando ou estragado o programa **não** chega em Configurações:
-      a recuperação nesse caso é pelos passos manuais de `docs/recuperacao.md` (copiar o
-      `rassan-*.db` mais recente para `C:\Rassan\Dados\rassan.db`). Faça esses passos agora e confira
-      que os clientes voltam; depois continue abaixo para testar o botão Restaurar.
-- [ ] Devolva o `rassan.db` para `C:\Rassan\Dados`, entre, cadastre um 4º cliente "Teste depois do backup".
+- [ ] Abra `C:\Rassan\Dados` e **mova** o arquivo `rassan.db` para a Área de Trabalho (não apague).
+- [ ] Abra o programa e digite a senha. Deve aparecer:
+      "Não foi possível abrir os dados. Use "Restaurar de um backup" nesta tela."
+- [ ] Clique **Restaurar de um backup**. Aparece a lista de backups (deste computador e do disco externo).
+- [ ] Escolha o backup do passo 1, digite a senha e clique **Restaurar o backup escolhido** → **Restaurar**.
+- [ ] O programa fecha e abre sozinho. Entre com a senha: os 3 clientes estão lá e os PDFs abrem.
+- [ ] Repita usando **Usar o código de recuperação** no lugar da senha.
+- [ ] O `rassan.db` que você moveu para a Área de Trabalho pode ser apagado depois que tudo estiver certo.
+
+Depois, a restauração por Configurações (para voltar a um dia anterior):
+
+- [ ] Cadastre um 4º cliente "Teste depois do backup".
 - [ ] Em Configurações → **Restaurar de um backup**, escolha o backup do passo 1 e confirme.
 - [ ] O programa fecha e abre sozinho. Entre com a senha.
 - [ ] Os 3 clientes estão lá; o 4º ("Teste depois do backup") **não** está.
-- [ ] Abra os PDFs de cada cliente: abrem normalmente.
-- [ ] Em `C:\Rassan\Backups` existe a pasta `antes-da-restauracao-AAAA-MM-DD-HHMM` com `rassan.db`
+- [ ] Em `C:\Rassan\Backups` existe uma pasta `antes-da-restauracao-AAAA-MM-DD-HHMM` com `rassan.db`
       e `chaves.json` (é o estado de antes, com o 4º cliente).
 
 ## 3. Tirar o disco externo no meio
@@ -56,8 +61,11 @@ Anote a data e marque cada item. Se algum item falhar, pare e avise o desenvolve
 
 ## 4. Aviso no Início
 
-- [ ] Em Configurações, remova o disco externo: o Início mostra "Nenhum disco externo configurado".
-- [ ] Escolha o disco de novo e não faça backup: o Início avisa que o disco "ainda não recebeu nenhuma cópia".
+- [ ] Em Configurações, clique **Remover disco externo**: o Início mostra "Nenhum disco externo configurado".
+- [ ] No disco externo, crie uma pasta **nova e vazia** (por exemplo `E:\Teste aviso`).
+- [ ] Em Configurações → **Escolher disco externo**, escolha essa pasta nova e **não** faça backup.
+      O Início avisa que o disco "ainda não recebeu nenhuma cópia".
+- [ ] Faça um backup: o aviso some. Depois volte a escolher a pasta de sempre (`E:\Backup Rassan`).
 
 ## 5. Computador novo (ou reinstalação)
 

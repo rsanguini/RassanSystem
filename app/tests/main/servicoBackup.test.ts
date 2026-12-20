@@ -92,3 +92,146 @@ describe('criarServicoBackup', () => {
     expect(s.listar().map((i) => i.id)).toEqual(['local:2026-12-20-1230'])
   })
 })
+
+// ---------- rodada de correções 1 ----------
+import { readFileSync, readdirSync, truncateSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { abrirBanco } from '@/main/banco'
+
+const hashDe = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex')
+
+describe('antes de entrar (banco fechado)', () => {
+  it('canais de backup recusam sem login', async () => {
+    const s = servico()
+    acesso.fechar()
+    const msg = 'Entre no programa primeiro.'
+    expect(() => s.estado()).toThrow(msg)
+    expect(() => s.listar()).toThrow(msg)
+    expect(() => s.definirPastaExterna(externa)).toThrow(msg)
+    expect(() => s.removerPastaExterna()).toThrow(msg)
+    await expect(s.restaurar('local:2026-12-20-1230')).rejects.toThrow(msg)
+    expect(lerConfigBackup(dados)).toEqual({})
+  })
+
+  it('canais sem banco recusam com o banco aberto', async () => {
+    const s = servico()
+    expect(() => s.listarSemBanco()).toThrow('O programa já está aberto. Use Configurações → Restaurar de um backup.')
+    await expect(s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).rejects.toThrow('já está aberto')
+  })
+})
+
+describe('restaurar sem banco (tela de entrada)', () => {
+  const vivo = () => join(dados, 'rassan.db')
+  async function prepararBackup() {
+    const s = servico()
+    s.definirPastaExterna(externa)
+    await s.fazerAgora()
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Bia', telefone: '1' }, '2026-12-20')
+    acesso.fechar()
+    agora = '2026-12-20T16:00'
+    return s
+  }
+
+  it('banco apagado: lista local e externo, restaura com a senha, banco abre com os clientes', async () => {
+    const s = await prepararBackup()
+    rmSync(vivo())
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: false, motivo: 'banco_ilegivel' })
+    const l = s.listarSemBanco()
+    expect(l.temChaves).toBe(true)
+    expect(l.itens.map((i) => i.id)).toEqual(['local:2026-12-20-1230', 'externo:2026-12-20-1230'])
+    expect(await s.restaurarSemBanco('externo:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).toEqual({ ok: true })
+    expect(existsSync(join(backups, 'antes-da-restauracao-2026-12-20-1600', 'chaves.json'))).toBe(true)
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
+    expect(acesso.obterDb().prepare('SELECT nome FROM clientes').pluck().all()).toEqual(['Ana'])
+  })
+
+  it('senha errada: nada muda (nenhum arquivo novo, banco intacto)', async () => {
+    const s = await prepararBackup()
+    truncateSync(vivo(), 3000)
+    const h = hashDe(vivo())
+    const antes = readdirSync(backups).sort()
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-errada-123' })).toEqual({ ok: false, motivo: 'senha_incorreta' })
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'codigo', valor: 'AAAAA-AAAAA-AAAAA-AAAAA-AAAAA' })).toEqual({ ok: false, motivo: 'codigo_incorreto' })
+    expect(hashDe(vivo())).toBe(h)
+    expect(readdirSync(backups).sort()).toEqual(antes)
+  })
+
+  it('banco corrompido: restaura com a senha e guarda os bytes estragados antes', async () => {
+    const s = await prepararBackup()
+    truncateSync(vivo(), 3000)
+    const h = hashDe(vivo())
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).toEqual({ ok: true })
+    expect(hashDe(join(backups, 'antes-da-restauracao-2026-12-20-1600', 'rassan.db'))).toBe(h)
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
+  })
+
+  it('chaves.json faltando: só oferece conjuntos com cópia das chaves e abre com o código de recuperação', async () => {
+    rmSync(join(dados, 'chaves.json')) // recriado já com o código conhecido
+    acesso.fechar()
+    rmSync(dados, { recursive: true, force: true })
+    acesso = criarServicoAcesso(dados)
+    const { codigoRecuperacao } = await acesso.criarAcesso('senha-bem-forte')
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Ana', telefone: '1' }, '2026-12-20')
+    const s = servico()
+    await s.fazerAgora()
+    acesso.fechar()
+    // conjunto sem chaves não pode ser oferecido
+    writeFileSync(join(backups, 'rassan-2026-12-19-1230.db'), readFileSync(join(backups, 'rassan-2026-12-20-1230.db')))
+    rmSync(join(dados, 'chaves.json'))
+    rmSync(vivo())
+    const l = s.listarSemBanco()
+    expect(l.temChaves).toBe(false)
+    expect(l.itens.map((i) => i.id)).toEqual(['local:2026-12-20-1230'])
+    await expect(s.restaurarSemBanco('local:2026-12-19-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).resolves.toEqual({ ok: false, motivo: 'sem_chaves' })
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'codigo', valor: codigoRecuperacao })).toEqual({ ok: true })
+    expect(readFileSync(join(dados, 'chaves.json'), 'utf8')).toBe(readFileSync(join(backups, 'chaves-2026-12-20-1230.json'), 'utf8'))
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
+    const d = acesso.obterDb()
+    expect(d.prepare('SELECT nome FROM clientes').pluck().all()).toEqual(['Ana'])
+  })
+
+  it('chaves.json estragado: desbloqueia com a cópia do conjunto e troca o arquivo estragado', async () => {
+    const s = await prepararBackup()
+    writeFileSync(join(dados, 'chaves.json'), '{ estragado')
+    expect(s.listarSemBanco().temChaves).toBe(false)
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).toEqual({ ok: true })
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
+  })
+
+  it('segredo inválido vindo do renderer é recusado', async () => {
+    const s = await prepararBackup()
+    await expect(s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'x', valor: 1 } as never)).rejects.toThrow('Informe a senha ou o código.')
+    await expect(s.restaurarSemBanco('../x', { tipo: 'senha', valor: 'senha-bem-forte' })).rejects.toThrow('Backup inválido.')
+  })
+})
+
+describe('falha do backup automático', () => {
+  it('fica registrada no estado e some quando um backup dá certo', async () => {
+    const s = criarServicoBackup({
+      acesso, raizDados: dados, raizClientes: clientes, pastaBackups: backups, agora: () => agora,
+      io: { copiarBanco: () => { throw new Error('disco cheio') } }
+    })
+    await s.executarAutomatico()
+    expect(s.estado().ultimaFalha).toEqual({ mensagem: 'A cópia do banco neste computador não foi feita.', quando: '2026-12-20T12:30' })
+    const ok = criarServicoBackup({ acesso, raizDados: dados, raizClientes: clientes, pastaBackups: backups, agora: () => agora })
+    // falha é por serviço (memória do processo); o mesmo serviço limpa ao dar certo
+    expect(ok.estado().ultimaFalha).toBeNull()
+  })
+
+  it('erro lançado também é registrado; backup bom depois limpa', async () => {
+    let falhar = true
+    const s = criarServicoBackup({
+      acesso, raizDados: dados, raizClientes: clientes, pastaBackups: backups, agora: () => agora,
+      io: { copiarBanco: (db, destino) => { if (falhar) throw new Error('x'); db.prepare('VACUUM INTO ?').run(destino) } }
+    })
+    acesso.fechar()
+    await s.executarAutomatico() // banco fechado → erro lançado
+    expect(() => s.estado()).toThrow() // estado exige login
+    await acesso.entrar('senha-bem-forte')
+    expect(s.estado().ultimaFalha?.mensagem).toBe('Entre no programa para fazer o backup.')
+    falhar = false
+    await s.executarAutomatico()
+    expect(s.estado().ultimaFalha).toBeNull()
+    abrirBanco(join(backups, 'rassan-2026-12-20-1230.db'), acesso.obterChave()).close()
+  })
+})

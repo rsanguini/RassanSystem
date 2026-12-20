@@ -84,7 +84,7 @@ describe('login', () => {
     await u.type(await screen.findByLabelText('Senha'), 'senha-12345')
     await u.click(screen.getByRole('button', { name: 'Entrar' }))
     expect(
-      await screen.findByText('Não foi possível abrir os dados. Restaure um backup em Configurações.')
+      await screen.findByText('Não foi possível abrir os dados. Use "Restaurar de um backup" nesta tela.')
     ).toBeInTheDocument()
     expect(a.criarAcesso).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
@@ -98,7 +98,7 @@ describe('login', () => {
     await u.click(screen.getByRole('button', { name: 'Entrar' }))
     expect(
       await screen.findByText(
-        'O arquivo de chaves está corrompido. Use o código de recuperação ou restaure um backup.'
+        'O arquivo de chaves está corrompido. Use "Restaurar de um backup" nesta tela.'
       )
     ).toBeInTheDocument()
   })

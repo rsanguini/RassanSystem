@@ -38,7 +38,7 @@ describe('abrirBanco', () => {
     migrar(db)
     db.close()
     expect(() => abrirBanco(caminho, randomBytes(32))).toThrow(BancoIlegivel)
-    expect(() => abrirBanco(caminho, randomBytes(32))).toThrow('Não foi possível abrir os dados. Restaure um backup em Configurações.')
+    expect(() => abrirBanco(caminho, randomBytes(32))).toThrow('Não foi possível abrir os dados. Use "Restaurar de um backup" nesta tela.')
   })
 
   it('arquivo truncado lança BancoIlegivel sem alterar o arquivo', () => {

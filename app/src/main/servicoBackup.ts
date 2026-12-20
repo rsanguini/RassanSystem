@@ -1,5 +1,10 @@
-import { statSync } from 'node:fs'
-import type { EstadoBackup, ItemBackup, ResultadoBackup } from '@/shared/api'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import type {
+  EstadoBackup, FalhaBackup, ItemBackup, ListaSemBanco, ResultadoBackup, ResultadoRestaurarSemBanco, SegredoAcesso
+} from '@/shared/api'
+import { abrirComCodigo, abrirComSenha, ArquivoChavesInvalido, CodigoIncorreto, SenhaIncorreta, type ArquivoChaves } from './cripto'
+import { NOME_CHAVES } from './config'
 import { lerCarimboBanco } from '@/shared/retencao'
 import type { ServicoAcesso } from './acesso'
 import {
@@ -26,6 +31,18 @@ export function criarServicoBackup(o: {
 }) {
   const fila = criarFila()
   const pastas = () => ({ pastaBackups: o.pastaBackups, pastaExterna: lerConfigBackup(o.raizDados).pastaExterna ?? null })
+  // última falha do backup automático (só em memória: some ao reiniciar ou quando um backup dá certo)
+  let ultimaFalha: FalhaBackup | null = null
+
+  /** Canais de backup só funcionam depois de entrar (banco aberto). */
+  function exigirAberto(): void {
+    if (!o.acesso.aberto()) throw new Error('Entre no programa primeiro.')
+  }
+
+  /** Canais da tela de entrada só funcionam com o banco fechado. */
+  function exigirFechado(): void {
+    if (o.acesso.aberto()) throw new Error('O programa já está aberto. Use Configurações → Restaurar de um backup.')
+  }
 
   async function backupAgora(): Promise<ResultadoBackup> {
     if (!o.acesso.aberto()) throw new Error('Entre no programa para fazer o backup.')
@@ -40,6 +57,7 @@ export function criarServicoBackup(o: {
       agora: o.agora(),
       io: o.io
     })
+    if (r.local) ultimaFalha = null
     if (r.externo) {
       try {
         gravarConfigBackup(o.raizDados, { ...lerConfigBackup(o.raizDados), ultimoExterno: lerCarimboBanco(r.arquivo) ?? undefined })
@@ -52,18 +70,38 @@ export function criarServicoBackup(o: {
 
   const fazerAgora = umaDeCadaVez(() => fila.executar(backupAgora))
 
-  function estado(): EstadoBackup {
+  /** Usado pelo agendamento e ao fechar: registra a falha para o aviso no Início e em Configurações. Nunca lança. */
+  async function executarAutomatico(): Promise<void> {
+    const quando = o.agora()
+    try {
+      const r = await fazerAgora()
+      if (!r.local) ultimaFalha = { mensagem: 'A cópia do banco neste computador não foi feita.', quando }
+    } catch (erro) {
+      ultimaFalha = { mensagem: erro instanceof Error ? erro.message : 'O backup falhou.', quando }
+    }
+  }
+
+  function estadoInterno(): EstadoBackup {
     const cfg = lerConfigBackup(o.raizDados)
+    const agora = o.agora()
     return estadoBackup({
       pastaBackups: o.pastaBackups,
       pastaExterna: cfg.pastaExterna,
-      hoje: o.agora().slice(0, 10),
-      ultimoExternoConhecido: cfg.ultimoExterno
+      hoje: agora.slice(0, 10),
+      agora,
+      ultimoExternoConhecido: cfg.ultimoExterno,
+      ultimaFalha
     })
+  }
+
+  function estado(): EstadoBackup {
+    exigirAberto()
+    return estadoInterno()
   }
 
   /** Grava a pasta escolhida na caixa de diálogo do main. false se não existir ou estiver dentro das pastas do programa. */
   function definirPastaExterna(pasta: string): boolean {
+    exigirAberto()
     try {
       if (!statSync(pasta).isDirectory()) return false
     } catch {
@@ -76,16 +114,113 @@ export function criarServicoBackup(o: {
   }
 
   function removerPastaExterna(): EstadoBackup {
+    exigirAberto()
     const { pastaExterna: _p, ultimoExterno: _u, ...resto } = lerConfigBackup(o.raizDados)
     gravarConfigBackup(o.raizDados, resto)
     return estado()
   }
 
-  const listar = (): ItemBackup[] => listarBackups(pastas())
+  const listar = (): ItemBackup[] => {
+    exigirAberto()
+    return listarBackups(pastas())
+  }
+
+  // ---- tela de entrada: banco ausente ou estragado ----
+
+  const caminhoChaves = join(o.raizDados, NOME_CHAVES)
+
+  /** chaves.json existe e é um JSON legível (a validação completa acontece ao desbloquear). */
+  function lerChavesAtuais(): ArquivoChaves | null {
+    try {
+      return JSON.parse(readFileSync(caminhoChaves, 'utf8')) as ArquivoChaves
+    } catch {
+      return null
+    }
+  }
+
+  function chavesUsaveis(): boolean {
+    const a = lerChavesAtuais()
+    return !!a && typeof a === 'object' && (a as { versao?: unknown }).versao === 1
+  }
+
+  /** Backups que dá para restaurar agora. Sem chaves.json usável, só os conjuntos que têm a cópia das chaves. */
+  function listarSemBanco(): ListaSemBanco {
+    exigirFechado()
+    const temChaves = chavesUsaveis()
+    const p = pastas()
+    let itens = listarBackups(p)
+    if (!temChaves) {
+      itens = itens.filter((i) => {
+        try {
+          return resolverBackup(i.id, p).chaves !== null
+        } catch {
+          return false
+        }
+      })
+    }
+    return { temChaves, itens }
+  }
+
+  function desembrulhar(arquivo: ArquivoChaves, s: SegredoAcesso): Buffer {
+    return s.tipo === 'senha' ? abrirComSenha(arquivo, s.valor) : abrirComCodigo(arquivo, s.valor)
+  }
+
+  /**
+   * Desbloqueia a chave mestra com a senha ou o código (pelo chaves.json atual ou, se ele faltar ou estiver estragado,
+   * pela cópia de chaves do conjunto) e restaura. Senha/código errado não muda nada.
+   */
+  function restaurarSemBanco(id: unknown, segredo: SegredoAcesso): Promise<ResultadoRestaurarSemBanco> {
+    return fila.executar(async () => {
+      exigirFechado()
+      if (!segredo || typeof segredo !== 'object' || (segredo.tipo !== 'senha' && segredo.tipo !== 'codigo') ||
+        typeof segredo.valor !== 'string' || !segredo.valor) {
+        throw new Error('Informe a senha ou o código.')
+      }
+      const alvo = resolverBackup(id, pastas())
+      const motivoErrado = segredo.tipo === 'senha' ? 'senha_incorreta' : 'codigo_incorreto'
+      let chave: Buffer | null = null
+      let trocarChaves = false
+      const atuais = existsSync(caminhoChaves) ? lerChavesAtuais() : null
+      if (atuais) {
+        try {
+          chave = desembrulhar(atuais, segredo)
+        } catch (erro) {
+          if (erro instanceof SenhaIncorreta || erro instanceof CodigoIncorreto) return { ok: false, motivo: motivoErrado }
+          if (!(erro instanceof ArquivoChavesInvalido)) throw erro
+          trocarChaves = true // estragado: tenta a cópia do conjunto
+        }
+      } else if (existsSync(caminhoChaves)) {
+        trocarChaves = true // existe mas não é JSON
+      }
+      if (!chave) {
+        if (!alvo.chaves) return { ok: false, motivo: 'sem_chaves' }
+        let doConjunto: ArquivoChaves
+        try {
+          doConjunto = JSON.parse(readFileSync(alvo.chaves, 'utf8')) as ArquivoChaves
+          chave = desembrulhar(doConjunto, segredo)
+        } catch (erro) {
+          if (erro instanceof SenhaIncorreta || erro instanceof CodigoIncorreto) return { ok: false, motivo: motivoErrado }
+          return { ok: false, motivo: 'chaves_invalidas' }
+        }
+      }
+      await restaurar({
+        copia: alvo.copia,
+        chavesDaCopia: alvo.chaves,
+        trocarChaves,
+        raizDados: o.raizDados,
+        pastaBackups: o.pastaBackups,
+        chaveMestra: chave,
+        agora: o.agora(),
+        io: o.io
+      })
+      return { ok: true }
+    })
+  }
 
   /** Resolve o id, fecha o banco pelo serviço de acesso e restaura. Se der certo, o banco fica fechado (reiniciar). */
   function restaurarPorId(id: unknown): Promise<void> {
     return fila.executar(async () => {
+      exigirAberto()
       const alvo = resolverBackup(id, pastas()) // valida antes de fechar qualquer coisa
       await o.acesso.comBancoFechado(async (chave) => {
         await restaurar({
@@ -102,18 +237,12 @@ export function criarServicoBackup(o: {
   }
 
   function iniciarAgendamento(relogio: Relogio, aoErro?: (e: unknown) => void) {
-    return agendarBackups(
-      async () => {
-        await fazerAgora()
-      },
-      relogio,
-      { ultimoBackup: () => estado().ultimoLocal, aoErro }
-    )
+    return agendarBackups(executarAutomatico, relogio, { ultimoBackup: () => estadoInterno().ultimoLocal, aoErro })
   }
 
   function criarAoSair(sair: () => void, relogio: Relogio, aoTerminar?: (d: DesfechoLimite) => void) {
     return criarSaidaComBackup({
-      backup: fazerAgora,
+      backup: executarAutomatico,
       sair,
       deveFazer: () => o.acesso.aberto(),
       relogio,
@@ -122,7 +251,10 @@ export function criarServicoBackup(o: {
     })
   }
 
-  return { fazerAgora, estado, definirPastaExterna, removerPastaExterna, listar, restaurar: restaurarPorId, iniciarAgendamento, criarAoSair }
+  return {
+    fazerAgora, executarAutomatico, estado, definirPastaExterna, removerPastaExterna, listar, restaurar: restaurarPorId,
+    listarSemBanco, restaurarSemBanco, exigirAberto, iniciarAgendamento, criarAoSair
+  }
 }
 
 export type ServicoBackup = ReturnType<typeof criarServicoBackup>

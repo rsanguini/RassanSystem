@@ -53,7 +53,9 @@ const api: Api = {
   escolherPastaExterna: chamar('escolherPastaExterna') as Api['escolherPastaExterna'],
   removerPastaExterna: chamar('removerPastaExterna') as Api['removerPastaExterna'],
   listarBackups: chamar('listarBackups') as Api['listarBackups'],
-  restaurarBackup: chamar('restaurarBackup') as Api['restaurarBackup']
+  restaurarBackup: chamar('restaurarBackup') as Api['restaurarBackup'],
+  listarBackupsSemBanco: chamar('listarBackupsSemBanco') as Api['listarBackupsSemBanco'],
+  restaurarSemBanco: chamar('restaurarSemBanco') as Api['restaurarSemBanco']
 }
 
 contextBridge.exposeInMainWorld('api', api)

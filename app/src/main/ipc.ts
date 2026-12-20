@@ -29,7 +29,8 @@ export const CANAIS: (keyof Api)[] = [
   'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao',
   'abrirSinistro', 'mudarSituacaoSinistro', 'listarSinistros', 'listarSinistrosDoContrato', 'listarDocumentosSinistro',
   'listarCancelados',
-  'obterEstadoBackup', 'fazerBackupAgora', 'escolherPastaExterna', 'removerPastaExterna', 'listarBackups', 'restaurarBackup'
+  'obterEstadoBackup', 'fazerBackupAgora', 'escolherPastaExterna', 'removerPastaExterna', 'listarBackups', 'restaurarBackup',
+  'listarBackupsSemBanco', 'restaurarSemBanco'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto) e o de backup. */
@@ -103,6 +104,7 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     fazerBackupAgora: async () => backup.fazerAgora(),
     // a pasta vem só da caixa de diálogo do main; o renderer nunca manda caminho
     escolherPastaExterna: async () => {
+      backup.exigirAberto() // antes de entrar, nem abre a caixa de diálogo
       const r = await dialog.showOpenDialog({ title: 'Escolher disco externo', properties: ['openDirectory', 'createDirectory'] })
       if (r.canceled || r.filePaths.length === 0) return { ok: false, motivo: 'cancelado' }
       if (!backup.definirPastaExterna(r.filePaths[0])) return { ok: false, motivo: 'pasta_invalida' }
@@ -115,6 +117,17 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
       // não exercitado nos testes (sem Electron): reinicia para abrir o banco restaurado
       app.relaunch()
       app.exit(0)
+    },
+    // tela de entrada (banco ausente/estragado): recusam se o banco já estiver aberto
+    listarBackupsSemBanco: async () => backup.listarSemBanco(),
+    restaurarSemBanco: async (id, segredo) => {
+      const r = await backup.restaurarSemBanco(id, segredo)
+      if (r.ok) {
+        // não exercitado nos testes (sem Electron)
+        app.relaunch()
+        app.exit(0)
+      }
+      return r
     }
   }
   for (const canal of CANAIS) {

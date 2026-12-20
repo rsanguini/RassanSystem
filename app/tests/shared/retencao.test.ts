@@ -135,7 +135,21 @@ describe('selecionarParaManter', () => {
       ],
       '2026-12-20'
     )
-    expect(ordenar(r)).toEqual(['estranha', 'futuro', 'velha1'])
+    // a data futura não conta como "a mais recente": a mais recente de verdade (velha2) também fica
+    expect(ordenar(r)).toEqual(['estranha', 'futuro', 'velha1', 'velha2'])
+  })
+
+  it('várias datas futuras: todas ficam e a mais recente real também', () => {
+    const r = selecionarParaManter(
+      [
+        { arquivo: 'f1', criadaEm: '2027-03-01T12:30' },
+        { arquivo: 'f2', criadaEm: '2027-04-01T12:30' },
+        { arquivo: 'a', criadaEm: '2026-05-01T12:30' },
+        { arquivo: 'b', criadaEm: '2026-05-03T12:30' }
+      ],
+      '2026-12-20'
+    )
+    expect(ordenar(r)).toEqual(['a', 'b', 'f1', 'f2'])
   })
 })
 

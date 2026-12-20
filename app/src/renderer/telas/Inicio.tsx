@@ -13,13 +13,27 @@ export interface InicioProps {
   aoAbrirConfiguracoes?: () => void
 }
 
-/** Texto do aviso de backup externo, ou null se está em dia. */
-export function avisoBackup(e: EstadoBackup): { texto: string; forte: boolean } | null {
-  if (!e.pastaExterna) return { texto: 'Nenhum disco externo configurado. Os backups ficam só neste computador.', forte: false }
-  if (!e.externoAtrasado) return null
-  const conecte = 'Conecte o disco e faça um backup.'
-  if (e.diasSemExterno === null) return { texto: `O disco externo ainda não recebeu nenhuma cópia. ${conecte}`, forte: true }
-  return { texto: `O disco externo está há ${e.diasSemExterno} dias sem cópia. ${conecte}`, forte: true }
+/** Avisos de backup para o Início (vazio se está tudo em dia). */
+export function avisosBackup(e: EstadoBackup): { texto: string; forte: boolean; botao: string }[] {
+  const r: { texto: string; forte: boolean; botao: string }[] = []
+  const fazer = 'Fazer backup em Configurações'
+  if (e.ultimaFalha) r.push({ texto: `O último backup automático falhou: ${e.ultimaFalha.mensagem}`, forte: true, botao: fazer })
+  if (e.localAtrasado && e.diasSemLocal !== null) {
+    r.push({ texto: `O último backup neste computador foi há ${e.diasSemLocal} dias.`, forte: true, botao: fazer })
+  }
+  if (!e.pastaExterna) {
+    r.push({ texto: 'Nenhum disco externo configurado. Os backups ficam só neste computador.', forte: false, botao: 'Escolher disco externo' })
+  } else if (e.externoAtrasado) {
+    const conecte = 'Conecte o disco e faça um backup.'
+    r.push({
+      texto: e.diasSemExterno === null
+        ? `O disco externo ainda não recebeu nenhuma cópia. ${conecte}`
+        : `O disco externo está há ${e.diasSemExterno} dias sem cópia. ${conecte}`,
+      forte: true,
+      botao: fazer
+    })
+  }
+  return r
 }
 
 const cartao: CSSProperties = { flex: '1 1 220px', background: '#fff', border: '1px solid #E5DFD6', borderRadius: 14, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }
@@ -59,13 +73,14 @@ export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoe
   const numero = (v: number | undefined) => (
     <span style={{ display: 'block', fontSize: 44, fontWeight: 800, color: '#004182', lineHeight: 1 }}>{v ?? '–'}</span>
   )
-  const aviso = backup ? avisoBackup(backup) : null
+  const avisos = backup ? avisosBackup(backup) : []
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <p style={{ margin: 0, color: '#5B6672' }}>Hoje é {dataBR(hoje)}.</p>
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
-      {aviso && (
+      {avisos.map((aviso, i) => (
         <div
+          key={i}
           role="status"
           style={{
             display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderRadius: 12, padding: '12px 16px', fontSize: 16,
@@ -83,11 +98,11 @@ export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoe
               onClick={aoAbrirConfiguracoes}
               style={{ minHeight: 44, padding: '0 16px', borderRadius: 10, border: '1px solid currentColor', background: '#fff', color: 'inherit', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
             >
-              Fazer backup em Configurações
+              {aviso.botao}
             </button>
           )}
         </div>
-      )}
+      ))}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
         <div style={cartao}>
           <button type="button" onClick={() => aoAbrirRenovacoes('ate30')} style={botaoCartao}>

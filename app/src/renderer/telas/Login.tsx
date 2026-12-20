@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { SENHA_MINIMA } from '@/shared/api'
 import { Botao } from '../componentes/Botao'
+import { RestaurarSemBanco } from './RestaurarSemBanco'
 import {
   EstruturaAcesso,
   estiloCampo,
@@ -12,14 +13,15 @@ import {
 
 const MENSAGENS: Record<string, string> = {
   senha_incorreta: 'Senha incorreta.',
-  banco_ilegivel: 'Não foi possível abrir os dados. Restaure um backup em Configurações.',
-  chaves_invalidas: 'O arquivo de chaves está corrompido. Use o código de recuperação ou restaure um backup.',
+  banco_ilegivel: 'Não foi possível abrir os dados. Use "Restaurar de um backup" nesta tela.',
+  chaves_invalidas: 'O arquivo de chaves está corrompido. Use "Restaurar de um backup" nesta tela.',
   codigo_incorreto: 'Código de recuperação incorreto.',
   senha_curta: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`
 }
 
 export function Login({ aoEntrar }: { aoEntrar: () => void }) {
   const [recuperando, setRecuperando] = useState(false)
+  const [restaurando, setRestaurando] = useState(false)
   const [senha, setSenha] = useState('')
   const [codigo, setCodigo] = useState('')
   const [nova, setNova] = useState('')
@@ -57,6 +59,8 @@ export function Login({ aoEntrar }: { aoEntrar: () => void }) {
     setRecuperando(valor)
     setErro('')
   }
+
+  if (restaurando) return <RestaurarSemBanco aoVoltar={() => { setRestaurando(false); setErro('') }} />
 
   if (recuperando) {
     return (
@@ -103,6 +107,9 @@ export function Login({ aoEntrar }: { aoEntrar: () => void }) {
         </Botao>
         <Botao variante="secundario" onClick={() => alternar(true)}>
           Esqueci a senha
+        </Botao>
+        <Botao variante="secundario" onClick={() => setRestaurando(true)}>
+          Restaurar de um backup
         </Botao>
       </form>
     </EstruturaAcesso>

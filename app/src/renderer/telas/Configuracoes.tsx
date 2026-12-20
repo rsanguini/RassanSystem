@@ -3,13 +3,14 @@ import { dataBR } from '@/shared/data'
 import type { EstadoBackup, ItemBackup, ResultadoBackup } from '@/shared/api'
 import { Botao } from '../componentes/Botao'
 import { Confirmar } from '../componentes/Confirmar'
+import { limparErro } from '../componentes/FormContrato'
 
 /** AAAA-MM-DD-HHMM → dd/mm/aaaa HH:MM */
 export function carimboBR(c: string): string {
   return `${dataBR(c.slice(0, 10))} ${c.slice(11, 13)}:${c.slice(13, 15)}`
 }
 
-const ORIGEM: Record<ItemBackup['origem'], string> = {
+export const ORIGEM_BACKUP: Record<ItemBackup['origem'], string> = {
   local: 'neste computador',
   externo: 'disco externo',
   antes: 'estado guardado antes de uma restauração'
@@ -22,10 +23,16 @@ const cartao: CSSProperties = {
 const linhaBotoes: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 12 }
 const erroEstilo: CSSProperties = { margin: 0, color: '#A4261C', fontWeight: 600 }
 
+const TEXTO_EXTERNO: Record<NonNullable<ResultadoBackup['externoMotivo']>, string> = {
+  sem_disco: 'Disco externo: nenhum configurado.',
+  desconectado: 'Disco externo: não encontrado. Conecte o disco e faça o backup de novo.',
+  falhou: 'Disco externo: a cópia falhou. As cópias anteriores no disco continuam guardadas.'
+}
+
 function descreverResultado(r: ResultadoBackup): string[] {
   const linhas = [
     r.local ? 'Neste computador: feito e conferido.' : 'Neste computador: falhou. As cópias anteriores continuam guardadas.',
-    r.externo ? 'Disco externo: copiado e conferido.' : 'Disco externo: não copiado (sem disco configurado ou desconectado).'
+    r.externo ? 'Disco externo: copiado e conferido.' : TEXTO_EXTERNO[r.externoMotivo ?? 'falhou']
   ]
   return [...linhas, ...r.avisos.filter((a) => !a.startsWith('A cópia do banco neste computador'))]
 }
@@ -59,7 +66,7 @@ export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
       setResultado(descreverResultado(await window.api.fazerBackupAgora()))
       await carregar()
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'O backup falhou.')
+      setErro(limparErro(e, 'O backup falhou.'))
     } finally {
       setFazendo(false)
     }
@@ -105,7 +112,7 @@ export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
     try {
       await window.api.restaurarBackup(escolhido) // se der certo, o programa reinicia
     } catch (e) {
-      setErro(e instanceof Error ? e.message : 'Não foi possível restaurar.')
+      setErro(limparErro(e, 'Não foi possível restaurar.'))
     } finally {
       setRestaurando(false)
     }
@@ -123,6 +130,12 @@ export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
         <p style={{ margin: 0, color: '#5B6672' }}>
           O backup é feito sozinho todo dia às 12h30 e ao fechar o programa.
         </p>
+        {estado?.ultimaFalha && (
+          <p style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>
+            O último backup automático falhou ({carimboBR(estado.ultimaFalha.quando.replace('T', '-').replace(':', ''))}):{' '}
+            {estado.ultimaFalha.mensagem}
+          </p>
+        )}
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '8px 16px' }}>
           <dt style={{ fontWeight: 600 }}>Último backup neste computador:</dt>
           <dd style={{ margin: 0 }}>{estado ? valor(estado.ultimoLocal) : '–'}</dd>
@@ -197,7 +210,7 @@ export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
                     style={{ width: 22, height: 22 }}
                   />
                   <span>
-                    {carimboBR(i.carimbo)} — {ORIGEM[i.origem]}
+                    {carimboBR(i.carimbo)} — {ORIGEM_BACKUP[i.origem]}
                   </span>
                 </label>
               ))}
@@ -221,7 +234,7 @@ export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
         titulo="Restaurar este backup?"
         mensagem={
           itemEscolhido
-            ? `Os dados atuais serão trocados pelos do backup de ${carimboBR(itemEscolhido.carimbo)} (${ORIGEM[itemEscolhido.origem]}). ` +
+            ? `Os dados atuais serão trocados pelos do backup de ${carimboBR(itemEscolhido.carimbo)} (${ORIGEM_BACKUP[itemEscolhido.origem]}). ` +
               'O estado atual fica guardado antes em C:\\Rassan\\Backups\\antes-da-restauracao. ' +
               'Depois o programa vai fechar e abrir de novo.'
             : ''

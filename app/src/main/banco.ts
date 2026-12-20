@@ -6,7 +6,7 @@ export type Db = Database.Database
 
 export class BancoIlegivel extends Error {
   constructor(causa?: unknown) {
-    super('Não foi possível abrir os dados. Restaure um backup em Configurações.', { cause: causa })
+    super('Não foi possível abrir os dados. Use "Restaurar de um backup" nesta tela.', { cause: causa })
     this.name = 'BancoIlegivel'
     Object.setPrototypeOf(this, BancoIlegivel.prototype)
   }

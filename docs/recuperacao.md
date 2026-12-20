@@ -1,5 +1,9 @@
 # Como recuperar os dados (computador novo, banco perdido ou estragado)
 
+**No mesmo computador**, se os dados não abrem, use primeiro o botão **Restaurar de um backup** na tela
+de entrada do programa (pede a senha ou o código de recuperação). Os passos abaixo são para um
+**computador novo** ou para quando esse botão não resolver.
+
 Você precisa de **duas coisas**:
 
 1. Uma pasta de backup: `C:\Rassan\Backups` (se o computador ainda funciona) ou a pasta escolhida

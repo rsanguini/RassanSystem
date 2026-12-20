@@ -3,10 +3,10 @@ import {
   closeSync, createReadStream, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync,
   rmSync, statSync, writeSync
 } from 'node:fs'
-import { lstat, mkdir, open, readdir, rename, rm, stat, utimes, type FileHandle } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, rm, stat, utimes, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
-import type { Carimbo, EstadoBackup, ItemBackup, ResultadoBackup } from '@/shared/api'
+import type { Carimbo, EstadoBackup, FalhaBackup, ItemBackup, ResultadoBackup } from '@/shared/api'
 import { hojeISO } from '@/shared/data'
 import {
   carimbo, carimboParaAgora, carimboValido, diasEntre, idBackupValido, lerCarimboAntes, lerCarimboBanco, nomeArquivoBanco,
@@ -40,6 +40,28 @@ export interface IoBackup {
   copiarArquivo?: (origem: string, destino: string) => Promise<void>
   /** Apaga uma cópia velha (só usada pela poda). */
   apagar?: (caminho: string) => Promise<void>
+  /** Renomeia (troca atômica). No Windows pode falhar por instantes (antivírus, indexador): ver comRetentativa. */
+  renomear?: (de: string, para: string) => void
+  /** Espera entre tentativas (os testes passam uma que não espera). */
+  dormir?: (ms: number) => Promise<void>
+}
+
+const TEMPORARIOS = new Set(['EPERM', 'EBUSY', 'EACCES'])
+
+/**
+ * Repete `fn` só para erros passageiros do Windows (EPERM, EBUSY, EACCES), até 5 tentativas, com espera
+ * crescente (100, 200, 400, 800 ms). Qualquer outro erro sobe na hora.
+ */
+export async function comRetentativa<T>(fn: () => T, dormir: (ms: number) => Promise<void>, tentativas = 5): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return fn()
+    } catch (erro) {
+      const codigo = (erro as { code?: unknown })?.code
+      if (i >= tentativas || typeof codigo !== 'string' || !TEMPORARIOS.has(codigo)) throw erro
+      await dormir(100 * 2 ** (i - 1))
+    }
+  }
 }
 
 export function copiarBancoPadrao(db: Db, destino: string): void {
@@ -73,9 +95,13 @@ function io(o: IoBackup = {}): Required<IoBackup> {
   return {
     copiarBanco: o.copiarBanco ?? copiarBancoPadrao,
     copiarArquivo: o.copiarArquivo ?? copiarArquivoPadrao,
-    apagar: o.apagar ?? apagarPadrao
+    apagar: o.apagar ?? apagarPadrao,
+    renomear: o.renomear ?? renameSync,
+    dormir: o.dormir ?? ((ms) => new Promise((res) => setTimeout(res, ms)))
   }
 }
+
+const renomear = (es: Required<IoBackup>, de: string, para: string) => comRetentativa(() => es.renomear(de, para), es.dormir)
 
 /** Força para o disco um arquivo já escrito (ex.: saída do VACUUM INTO). */
 function sincronizar(caminho: string): void {
@@ -161,8 +187,8 @@ function carimbosDaPasta(pasta: string): Carimbo[] {
   }
 }
 
-function maisNovo(pasta: string): Carimbo | null {
-  const cs = carimbosDaPasta(pasta).sort()
+function maisNovo(pasta: string, limite?: Carimbo): Carimbo | null {
+  const cs = carimbosDaPasta(pasta).filter((c) => !limite || c <= limite).sort()
   return cs.length ? cs[cs.length - 1] : null
 }
 
@@ -196,8 +222,8 @@ async function gravarConjunto(
     } else {
       avisos.push('O arquivo de chaves não foi encontrado; este backup ficou sem a cópia das chaves.')
     }
-    if (comChaves) renameSync(tmpChaves, finalChaves)
-    renameSync(tmpBanco, finalBanco)
+    if (comChaves) await renomear(es, tmpChaves, finalChaves)
+    await renomear(es, tmpBanco, finalBanco)
     return true
   } catch {
     removerTmp(tmpBanco)
@@ -283,7 +309,7 @@ export async function espelharPdfs(origem: string, destino: string, ioBackup: Io
         await rm(tmp, { force: true })
         await es.copiarArquivo(o, tmp)
         await utimes(tmp, so.atime, so.mtime)
-        await rename(tmp, d)
+        await renomear(es, tmp, d)
         r.copiados++
       } catch {
         removerTmp(tmp)
@@ -336,7 +362,8 @@ export async function executarBackup(o: OpcoesBackup): Promise<ResultadoBackup> 
 
   let externo = false
   const ext = o.pastaExterna
-  if (ext && pastaExiste(ext)) {
+  let externoMotivo: ResultadoBackup['externoMotivo'] = !ext ? 'sem_disco' : pastaExiste(ext) ? null : 'desconectado'
+  if (ext && externoMotivo === null) {
     const copiaLocal = join(o.pastaBackups, arquivo)
     const produzir = local ? (tmp: string) => es.copiarArquivo(copiaLocal, tmp) : doBanco
     try {
@@ -356,7 +383,8 @@ export async function executarBackup(o: OpcoesBackup): Promise<ResultadoBackup> 
   const falhasPdf = m1.falhas + m2.falhas
   if (falhasPdf > 0) avisos.push(`${falhasPdf} ${falhasPdf === 1 ? 'PDF não pôde ser copiado' : 'PDFs não puderam ser copiados'}.`)
 
-  return { local, externo, conferido: local, arquivo, pdfsCopiados: m1.copiados + m2.copiados, falhasPdf, avisos }
+  if (externoMotivo === null && !externo) externoMotivo = pastaExiste(ext) ? 'falhou' : 'desconectado'
+  return { local, externo, conferido: local, arquivo, pdfsCopiados: m1.copiados + m2.copiados, falhasPdf, avisos, externoMotivo }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -365,8 +393,10 @@ export async function executarBackup(o: OpcoesBackup): Promise<ResultadoBackup> 
 export interface OpcoesRestaurar {
   /** arquivo do banco a restaurar (já resolvido pelo main a partir de um id) */
   copia: string
-  /** cópia das chaves do mesmo conjunto; só é usada se chaves.json não existir */
+  /** cópia das chaves do mesmo conjunto; só é usada se chaves.json não existir (ou com trocarChaves) */
   chavesDaCopia?: string | null
+  /** troca chaves.json pela cópia do conjunto mesmo que exista (só quando o atual está estragado; ele fica guardado antes) */
+  trocarChaves?: boolean
   raizDados: string
   pastaBackups: string
   chaveMestra: Buffer
@@ -381,7 +411,7 @@ async function copiarConferindo(origem: string, destino: string, es: Required<Io
     removerTmp(tmp)
     await es.copiarArquivo(origem, tmp)
     if (hashArquivo(tmp) !== hashArquivo(origem)) throw new Error('cópia diferente do original')
-    renameSync(tmp, destino)
+    await renomear(es, tmp, destino)
   } catch (erro) {
     removerTmp(tmp)
     throw erro
@@ -428,7 +458,7 @@ export async function restaurar(o: OpcoesRestaurar): Promise<{ pastaAntes: strin
           }
           sincronizar(tmp)
           if (!verificarCopia(tmp, o.chaveMestra)) throw new Error('cópia do estado atual não conferiu')
-          renameSync(tmp, finalAntes)
+          await renomear(es, tmp, finalAntes)
         } catch (erro) {
           removerTmp(tmp)
           throw erro
@@ -454,15 +484,15 @@ export async function restaurar(o: OpcoesRestaurar): Promise<{ pastaAntes: strin
     // 3) diário/WAL do banco antigo não pode ser aplicado sobre o restaurado: afasta (já está guardado no passo 1)
     for (const l of laterais) {
       const novo = `${l}.${PREFIXO_ANTES}${c}`
-      renameSync(l, novo)
+      await renomear(es, l, novo)
       afastados.push([l, novo])
     }
-    renameSync(tmpVivo, vivo)
+    await renomear(es, tmpVivo, vivo)
   } catch {
     removerTmp(tmpVivo)
     for (const [l, novo] of afastados.reverse()) {
       try {
-        renameSync(novo, l)
+        await renomear(es, novo, l)
       } catch {
         // continua guardado em pastaAntes
       }
@@ -470,9 +500,16 @@ export async function restaurar(o: OpcoesRestaurar): Promise<{ pastaAntes: strin
     throw new Error('Não foi possível restaurar. O banco atual não foi alterado.')
   }
 
-  // 4) chaves só se estiverem faltando
-  if (!existsSync(chavesVivo) && o.chavesDaCopia && existsSync(o.chavesDaCopia)) {
-    await copiarConferindo(o.chavesDaCopia, chavesVivo, es)
+  // 4) chaves só se estiverem faltando (ou estragadas, com trocarChaves)
+  if ((o.trocarChaves || !existsSync(chavesVivo)) && o.chavesDaCopia && existsSync(o.chavesDaCopia)) {
+    try {
+      await copiarConferindo(o.chavesDaCopia, chavesVivo, es)
+    } catch {
+      throw new Error(
+        `Os dados foram restaurados, mas não foi possível copiar o arquivo de chaves. Antes de abrir o programa, copie ` +
+          `${basename(o.chavesDaCopia)} (em ${dirname(o.chavesDaCopia)}) para ${chavesVivo} — veja docs/recuperacao.md.`
+      )
+    }
   }
 
   // 5) o banco restaurado precisa abrir
@@ -540,22 +577,34 @@ export function estadoBackup(o: {
   pastaBackups: string
   pastaExterna?: string | null
   hoje: string
+  /** AAAA-MM-DDTHH:MM: carimbos depois disto (relógio errado) são ignorados; sem ele, o fim de `hoje` */
+  agora?: string
   /** última cópia externa vista (config), usada quando o disco está desconectado */
   ultimoExternoConhecido?: string | null
+  ultimaFalha?: FalhaBackup | null
 }): EstadoBackup {
+  const limite = o.agora ? carimbo(o.agora) : `${o.hoje}-2359`
   const pastaExterna = o.pastaExterna || null
   const externoConectado = pastaExiste(pastaExterna)
   let ultimoExterno: Carimbo | null = null
-  if (externoConectado) ultimoExterno = maisNovo(pastaExterna!)
-  else if (pastaExterna && carimboValido(o.ultimoExternoConhecido)) ultimoExterno = o.ultimoExternoConhecido
-  const diasSemExterno = ultimoExterno ? diasEntre(ultimoExterno.slice(0, 10), o.hoje) : null
+  if (externoConectado) ultimoExterno = maisNovo(pastaExterna!, limite)
+  else if (pastaExterna && carimboValido(o.ultimoExternoConhecido) && o.ultimoExternoConhecido <= limite) {
+    ultimoExterno = o.ultimoExternoConhecido
+  }
+  const ultimoLocal = maisNovo(o.pastaBackups, limite)
+  const dias = (c: Carimbo | null) => (c ? Math.max(0, diasEntre(c.slice(0, 10), o.hoje)) : null)
+  const diasSemExterno = dias(ultimoExterno)
+  const diasSemLocal = dias(ultimoLocal)
   return {
-    ultimoLocal: maisNovo(o.pastaBackups),
+    ultimoLocal,
     ultimoExterno,
     pastaExterna,
     externoConectado,
     externoAtrasado: !!pastaExterna && (diasSemExterno === null || diasSemExterno > 7),
-    diasSemExterno
+    diasSemExterno,
+    diasSemLocal,
+    localAtrasado: diasSemLocal !== null && diasSemLocal > 2,
+    ultimaFalha: o.ultimaFalha ?? null
   }
 }
 

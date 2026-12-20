@@ -7,10 +7,10 @@ import type { Api, EstadoBackup, ItemBackup, ResultadoBackup } from '@/shared/ap
 
 const estado = (o: Partial<EstadoBackup> = {}): EstadoBackup => ({
   ultimoLocal: '2026-12-20-1230', ultimoExterno: '2026-12-18-0905', pastaExterna: 'E:\\Backup Rassan', externoConectado: true,
-  externoAtrasado: false, diasSemExterno: 2, ...o
+  externoAtrasado: false, diasSemExterno: 2, diasSemLocal: 0, localAtrasado: false, ultimaFalha: null, ...o
 })
 const resultado = (o: Partial<ResultadoBackup> = {}): ResultadoBackup => ({
-  local: true, externo: true, conferido: true, arquivo: 'rassan-2026-12-20-1500.db', pdfsCopiados: 3, falhasPdf: 0, avisos: [], ...o
+  local: true, externo: true, conferido: true, arquivo: 'rassan-2026-12-20-1500.db', pdfsCopiados: 3, falhasPdf: 0, avisos: [], externoMotivo: null, ...o
 })
 const itens: ItemBackup[] = [
   { id: 'local:2026-12-20-1230', carimbo: '2026-12-20-1230', origem: 'local' },
@@ -64,10 +64,10 @@ describe('Configuracoes', () => {
     const andando = screen.getByRole('button', { name: 'Fazendo backup…' })
     expect(andando).toBeDisabled()
     a.obterEstadoBackup.mockResolvedValue(estado({ ultimoLocal: '2026-12-20-1500' }))
-    soltar(resultado({ externo: false, falhasPdf: 2, avisos: ['2 PDFs não puderam ser copiados.'] }))
+    soltar(resultado({ externo: false, externoMotivo: 'desconectado', falhasPdf: 2, avisos: ['2 PDFs não puderam ser copiados.'] }))
     const st = await screen.findByRole('status')
     expect(st).toHaveTextContent('Neste computador: feito e conferido.')
-    expect(st).toHaveTextContent('Disco externo: não copiado')
+    expect(st).toHaveTextContent('Disco externo: não encontrado. Conecte o disco e faça o backup de novo.')
     expect(st).toHaveTextContent('2 PDFs não puderam ser copiados.')
     expect(await screen.findByText('20/12/2026 15:00')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Fazer backup agora' })).toBeEnabled()
@@ -195,6 +195,79 @@ describe('Início: aviso do disco externo', () => {
     const ir = vi.fn()
     render(<Inicio {...props} aoAbrirConfiguracoes={ir} />)
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Fazer backup em Configurações' }))
+    expect(ir).toHaveBeenCalled()
+  })
+})
+
+describe('rodada de correções 1: Configurações', () => {
+  const prefixo = (m: string) => new Error(`Error invoking remote method 'api:x': Error: ${m}`)
+
+  it('erros do Electron aparecem sem o prefixo em inglês (backup e restauração)', async () => {
+    instalar({
+      fazerBackupAgora: vi.fn().mockRejectedValue(prefixo('Mensagem em português')),
+      restaurarBackup: vi.fn().mockRejectedValue(prefixo('Restauração recusada.'))
+    })
+    render(<Configuracoes />)
+    await screen.findByText('20/12/2026 12:30')
+    const u = userEvent.setup()
+    await u.click(screen.getByRole('button', { name: 'Fazer backup agora' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Mensagem em português$/)
+    await u.click(screen.getByRole('button', { name: 'Restaurar de um backup' }))
+    await u.click(await screen.findByRole('radio', { name: /20\/12\/2026 12:30/ }))
+    await u.click(screen.getByRole('button', { name: 'Restaurar o backup escolhido' }))
+    await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Restaurar' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^Restauração recusada\.$/))
+  })
+
+  it('diferencia disco não configurado de cópia externa que falhou', async () => {
+    const a = instalar({ fazerBackupAgora: vi.fn().mockResolvedValue(resultado({ externo: false, externoMotivo: 'falhou' })) })
+    render(<Configuracoes />)
+    await screen.findByText('20/12/2026 12:30')
+    const u = userEvent.setup()
+    await u.click(screen.getByRole('button', { name: 'Fazer backup agora' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Disco externo: a cópia falhou. As cópias anteriores no disco continuam guardadas.')
+    a.fazerBackupAgora.mockResolvedValue(resultado({ externo: false, externoMotivo: 'sem_disco' }))
+    await u.click(screen.getByRole('button', { name: 'Fazer backup agora' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Disco externo: nenhum configurado.'))
+  })
+
+  it('mostra a última falha do backup automático', async () => {
+    instalar({ obterEstadoBackup: vi.fn().mockResolvedValue(estado({ ultimaFalha: { mensagem: 'Disco cheio.', quando: '2026-12-20T12:30' } })) })
+    render(<Configuracoes />)
+    expect(await screen.findByText(/O último backup automático falhou \(20\/12\/2026 12:30\): Disco cheio\./)).toBeInTheDocument()
+  })
+})
+
+describe('rodada de correções 1: Início', () => {
+  const props = { aoAbrirRenovacoes: vi.fn(), aoAbrirCotacoes: vi.fn() }
+
+  it('backup local com mais de 2 dias: linha com o número de dias e botão', async () => {
+    instalar({ obterEstadoBackup: vi.fn().mockResolvedValue(estado({ ultimoLocal: '2026-12-16-1230', diasSemLocal: 4, localAtrasado: true })) })
+    const ir = vi.fn()
+    render(<Inicio {...props} aoAbrirConfiguracoes={ir} />)
+    expect(await screen.findByText(/O último backup neste computador foi há 4 dias\./)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Fazer backup em Configurações' }))
+    expect(ir).toHaveBeenCalled()
+  })
+
+  it('nenhum backup local ainda não gera aviso de atraso', async () => {
+    instalar({ obterEstadoBackup: vi.fn().mockResolvedValue(estado({ ultimoLocal: null, diasSemLocal: null, localAtrasado: false })) })
+    render(<Inicio {...props} />)
+    await screen.findByText('Vencem em até 30 dias')
+    expect(screen.queryByText(/backup neste computador/)).not.toBeInTheDocument()
+  })
+
+  it('falha do backup automático aparece no Início', async () => {
+    instalar({ obterEstadoBackup: vi.fn().mockResolvedValue(estado({ ultimaFalha: { mensagem: 'Disco cheio.', quando: '2026-12-20T12:30' } })) })
+    render(<Inicio {...props} />)
+    expect(await screen.findByText(/O último backup automático falhou: Disco cheio\./)).toBeInTheDocument()
+  })
+
+  it('sem disco configurado: botão "Escolher disco externo" leva a Configurações', async () => {
+    instalar({ obterEstadoBackup: vi.fn().mockResolvedValue(estado({ pastaExterna: null, ultimoExterno: null, externoConectado: false })) })
+    const ir = vi.fn()
+    render(<Inicio {...props} aoAbrirConfiguracoes={ir} />)
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Escolher disco externo' }))
     expect(ir).toHaveBeenCalled()
   })
 })

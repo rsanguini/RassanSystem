@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { createHash, randomBytes } from 'node:crypto'
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync,
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -479,7 +479,7 @@ describe('estadoBackup', () => {
     const e = estadoBackup({ pastaBackups: backups, pastaExterna: externa, hoje: '2026-12-20' })
     expect(e).toEqual({
       ultimoLocal: '2026-12-20-0905', ultimoExterno: '2026-12-15-1230', pastaExterna: externa, externoConectado: true,
-      externoAtrasado: false, diasSemExterno: 5
+      externoAtrasado: false, diasSemExterno: 5, diasSemLocal: 0, localAtrasado: false, ultimaFalha: null
     })
   })
 
@@ -765,5 +765,145 @@ describe('criarFila', () => {
     await expect(b).rejects.toThrow('b falhou')
     await c
     expect(ordem).toEqual(['a-inicio', 'a-fim', 'b', 'c'])
+  })
+})
+
+// ---------- rodada de correções 1 ----------
+
+describe('comRetentativa (renomear no Windows)', () => {
+  const erro = (code: string) => Object.assign(new Error(code), { code })
+  it('EPERM duas vezes e depois funciona', async () => {
+    const { comRetentativa } = await import('@/main/backup')
+    let n = 0
+    const dormir = vi.fn(async () => {})
+    await expect(comRetentativa(() => { n++; if (n < 3) throw erro('EPERM'); return 'ok' }, dormir)).resolves.toBe('ok')
+    expect(n).toBe(3)
+    expect(dormir).toHaveBeenCalledTimes(2)
+  })
+  it('erro que não é temporário não é repetido', async () => {
+    const { comRetentativa } = await import('@/main/backup')
+    let n = 0
+    const dormir = vi.fn(async () => {})
+    await expect(comRetentativa(() => { n++; throw erro('ENOENT') }, dormir)).rejects.toThrow('ENOENT')
+    expect(n).toBe(1)
+    expect(dormir).not.toHaveBeenCalled()
+  })
+  it('desiste depois de 5 tentativas (EBUSY, EACCES também contam)', async () => {
+    const { comRetentativa } = await import('@/main/backup')
+    for (const code of ['EBUSY', 'EACCES']) {
+      let n = 0
+      const dormir = vi.fn(async () => {})
+      await expect(comRetentativa(() => { n++; throw erro(code) }, dormir)).rejects.toThrow(code)
+      expect(n).toBe(5)
+      expect(dormir).toHaveBeenCalledTimes(4)
+    }
+  })
+  it('renomear sempre bloqueado: backup desiste, cópias anteriores idênticas e sem .tmp', async () => {
+    novoCliente('Ana')
+    await executarBackup(op({ agora: '2026-12-19T12:30' }))
+    const antes = fotografar(backups)
+    let tentativas = 0
+    const io: IoBackup = {
+      renomear: () => { tentativas++; throw erro('EPERM') },
+      dormir: async () => {}
+    }
+    const r = await executarBackup(op({ io }))
+    expect(r).toMatchObject({ local: false, conferido: false })
+    expect(tentativas).toBeGreaterThanOrEqual(5)
+    expect(fotografar(backups)).toEqual(antes)
+  })
+  it('renomear bloqueado duas vezes: backup feito', async () => {
+    novoCliente('Ana')
+    let n = 0
+    const io: IoBackup = {
+      renomear: (de, para) => { n++; if (n <= 2) throw erro('EBUSY'); renameSync(de, para) },
+      dormir: async () => {}
+    }
+    const r = await executarBackup(op({ io }))
+    expect(r).toMatchObject({ local: true, conferido: true })
+    expect(verificarCopia(join(backups, 'rassan-2026-12-20-1230.db'), chave)).toBe(true)
+  })
+})
+
+describe('falha só no externo com cópias externas antigas podáveis', () => {
+  it('pasta externa fica idêntica (nomes e bytes): a poda externa não roda', async () => {
+    novoCliente('Ana')
+    for (let d = 1; d <= 6; d++) await executarBackup(op({ pastaExterna: externa, agora: `2026-09-0${d}T12:30` }))
+    expect(readdirSync(externa).filter((n) => n.startsWith('rassan-')).length).toBeGreaterThan(1) // há o que podar
+    const antes = fotografar(externa)
+    const io: IoBackup = {
+      copiarArquivo: async (origem, destino) => {
+        if (destino.startsWith(externa)) throw new Error('EIO')
+        return copiarArquivoPadrao(origem, destino)
+      }
+    }
+    const r = await executarBackup(op({ pastaExterna: externa, io }))
+    expect(r).toMatchObject({ local: true, externo: false, externoMotivo: 'falhou' })
+    expect(fotografar(externa)).toEqual(antes)
+  })
+})
+
+describe('motivo do externo no resultado', () => {
+  it('sem disco, desconectado, falhou ou ok', async () => {
+    expect((await executarBackup(op())).externoMotivo).toBe('sem_disco')
+    expect((await executarBackup(op({ pastaExterna: join(raiz, 'sumiu') }))).externoMotivo).toBe('desconectado')
+    expect((await executarBackup(op({ pastaExterna: externa }))).externoMotivo).toBeNull()
+  })
+})
+
+describe('estadoBackup: datas futuras, backup local atrasado e última falha', () => {
+  const conjunto = (pasta: string, c: string) => {
+    mkdirSync(pasta, { recursive: true })
+    writeFileSync(join(pasta, `rassan-${c}.db`), 'x')
+  }
+  it('ignora carimbos depois de agora (relógio errado); dias nunca negativos', () => {
+    conjunto(backups, '2026-12-19-1230')
+    conjunto(backups, '2026-12-20-1500')
+    conjunto(backups, '2027-01-05-1230')
+    conjunto(externa, '2027-01-05-1230')
+    const e = estadoBackup({ pastaBackups: backups, pastaExterna: externa, hoje: '2026-12-20', agora: '2026-12-20T10:00' })
+    expect(e).toMatchObject({ ultimoLocal: '2026-12-19-1230', ultimoExterno: null, externoAtrasado: true, diasSemExterno: null })
+    const desconectado = estadoBackup({ pastaBackups: backups, pastaExterna: join(raiz, 'x'), hoje: '2026-12-20', agora: '2026-12-20T10:00', ultimoExternoConhecido: '2027-02-01-1230' })
+    expect(desconectado).toMatchObject({ ultimoExterno: null, externoAtrasado: true })
+  })
+  it('backup local com mais de 2 dias: atrasado; 2 dias não', () => {
+    conjunto(backups, '2026-12-18-1230')
+    expect(estadoBackup({ pastaBackups: backups, hoje: '2026-12-20' })).toMatchObject({ diasSemLocal: 2, localAtrasado: false })
+    expect(estadoBackup({ pastaBackups: backups, hoje: '2026-12-21' })).toMatchObject({ diasSemLocal: 3, localAtrasado: true })
+  })
+  it('repassa a última falha do backup automático', () => {
+    const f = { mensagem: 'A cópia falhou.', quando: '2026-12-20T12:30' }
+    expect(estadoBackup({ pastaBackups: backups, hoje: '2026-12-20', ultimaFalha: f }).ultimaFalha).toEqual(f)
+    expect(estadoBackup({ pastaBackups: backups, hoje: '2026-12-20' }).ultimaFalha).toBeNull()
+  })
+})
+
+describe('restaurar: chaves', () => {
+  let copia: string
+  beforeEach(async () => {
+    novoCliente('Ana')
+    await executarBackup(op({ agora: '2026-12-19T12:30' }))
+    copia = join(backups, 'rassan-2026-12-19-1230.db')
+    db.close()
+  })
+  it('falha ao recolocar as chaves depois da troca: diz que os dados FORAM restaurados e o que fazer', async () => {
+    rmSync(join(dados, NOME_CHAVES))
+    const io: IoBackup = {
+      copiarArquivo: async (origem, destino) => {
+        if (destino.startsWith(join(dados, NOME_CHAVES))) throw new Error('EACCES')
+        return copiarArquivoPadrao(origem, destino)
+      }
+    }
+    await expect(restaurar({ copia, chavesDaCopia: join(backups, 'chaves-2026-12-19-1230.json'), raizDados: dados, pastaBackups: backups, chaveMestra: chave, agora: '2026-12-20T15:05', io }))
+      .rejects.toThrow(/dados foram restaurados.*chaves-2026-12-19-1230\.json/i)
+    const d = abrirBanco(join(dados, NOME_BANCO), chave)
+    expect(nomesClientes(d)).toEqual(['Ana'])
+    d.close()
+  })
+  it('trocarChaves: chaves.json estragado é trocado pela cópia do conjunto (o estragado fica guardado antes)', async () => {
+    writeFileSync(join(dados, NOME_CHAVES), '{ estragado')
+    const r = await restaurar({ copia, chavesDaCopia: join(backups, 'chaves-2026-12-19-1230.json'), trocarChaves: true, raizDados: dados, pastaBackups: backups, chaveMestra: chave, agora: '2026-12-20T15:05' })
+    expect(readFileSync(join(dados, NOME_CHAVES), 'utf8')).toBe(readFileSync(join(backups, 'chaves-2026-12-19-1230.json'), 'utf8'))
+    expect(readFileSync(join(r.pastaAntes, NOME_CHAVES), 'utf8')).toBe('{ estragado')
   })
 })
