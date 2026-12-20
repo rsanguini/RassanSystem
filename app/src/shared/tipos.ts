@@ -42,6 +42,35 @@ export const ORIGENS_COTACAO: Record<OrigemCotacao, string> = {
   whatsapp: 'WhatsApp', instagram: 'Instagram', indicacao: 'Indicação'
 }
 
+/** Cotação registrada (pedido e andamento; a cotação em si é feita fora do sistema). */
+export interface Cotacao {
+  id: number
+  clienteId: number
+  produto: Produto
+  origem: OrigemCotacao
+  etapa: Etapa
+  /** quando retornar ao cliente, ISO AAAA-MM-DD */
+  retornarEm: string | null
+  motivoPerda: string | null
+  /** contrato criado ao fechar */
+  contratoId: number | null
+  criadoEm: string
+}
+
+export interface NovaCotacao {
+  clienteId: number
+  produto: Produto
+  origem: OrigemCotacao
+  /** padrão: hoje + 3 dias */
+  retornarEm?: string
+}
+
+export interface ItemCotacao extends Cotacao {
+  clienteNome: string
+  /** aberta (nova, enviada, aguardando) com retornarEm antes de hoje */
+  atrasada: boolean
+}
+
 export type SituacaoSinistro = 'aberto' | 'em_analise' | 'pago' | 'negado' | 'encerrado'
 export const SITUACOES_SINISTRO: Record<SituacaoSinistro, string> = {
   aberto: 'Aberto', em_analise: 'Em análise', pago: 'Pago', negado: 'Negado', encerrado: 'Encerrado'
@@ -187,6 +216,7 @@ export interface Documento {
   id: number
   clienteId: number
   contratoId: number | null
+  cotacaoId: number | null
   tipo: TipoDocumento
   /** relativo à raiz das pastas dos clientes, sempre com "/" */
   caminhoRelativo: string
@@ -200,6 +230,8 @@ export interface Documento {
 export interface NovoDocumento {
   clienteId: number
   contratoId?: number
+  /** PDF de uma cotação: vai para a subpasta "Cotações" do cliente (não combina com contratoId) */
+  cotacaoId?: number
   origem: string
   tipo: TipoDocumento
   data: string

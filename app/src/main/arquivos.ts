@@ -99,6 +99,12 @@ export function pastaDoCliente(db: Db, raizClientes: string, clienteId: number):
 }
 
 function nomeSubpasta(db: Db, o: NovoDocumento): string {
+  if (o.cotacaoId !== undefined) {
+    if (o.contratoId !== undefined) throw new ValidacaoPdf('Um PDF não pode ser de cotação e de contrato ao mesmo tempo.')
+    const q = db.prepare('SELECT cliente_id FROM cotacoes WHERE id = ?').get(o.cotacaoId) as { cliente_id: number } | undefined
+    if (!q || q.cliente_id !== o.clienteId) throw new ValidacaoPdf('Cotação não encontrada para este cliente.')
+    return 'Cotações'
+  }
   if (o.contratoId === undefined) return o.tipo === 'cotacao' ? 'Cotações' : 'Geral'
   const ct = db.prepare('SELECT cliente_id, produto, campos_produto FROM contratos WHERE id = ?').get(o.contratoId) as
     | { cliente_id: number; produto: string; campos_produto: string }
@@ -199,6 +205,7 @@ export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento, 
     return inserirDocumento(db, {
       clienteId: o.clienteId,
       contratoId: o.contratoId ?? null,
+      cotacaoId: o.cotacaoId ?? null,
       tipo: o.tipo,
       caminhoRelativo: `${prefixo}${basename(final)}`,
       nomeOriginal: basename(o.origem),

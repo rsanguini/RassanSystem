@@ -199,9 +199,9 @@ describe('contarInicio', () => {
     expect(n).toMatchObject({ ate30: 2, de31a60: 2, vencidos: 1 })
   })
 
-  it('cotações para retornar: nova, enviada e aguardando de clientes fora da Lixeira', () => {
+  it('cotações para retornar: nova, enviada e aguardando com retornar_em até hoje, de clientes fora da Lixeira', () => {
     const ins = (etapa: string, cid = clienteId) =>
-      db.prepare("INSERT INTO cotacoes (cliente_id, produto, origem, etapa, criado_em) VALUES (?, 'automovel', 'whatsapp', ?, ?)").run(cid, etapa, HOJE)
+      db.prepare("INSERT INTO cotacoes (cliente_id, produto, origem, etapa, retornar_em, criado_em) VALUES (?, 'automovel', 'whatsapp', ?, ?, ?)").run(cid, etapa, HOJE, HOJE)
     for (const e of ['nova', 'enviada', 'aguardando', 'fechada', 'perdida']) ins(e)
     const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
     ins('nova', z)

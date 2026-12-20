@@ -5,6 +5,7 @@ interface Linha {
   id: number
   cliente_id: number
   contrato_id: number | null
+  cotacao_id: number | null
   tipo: TipoDocumento
   caminho_relativo: string
   nome_original: string
@@ -13,22 +14,22 @@ interface Linha {
   criado_em: string
 }
 
-const COLUNAS = 'id, cliente_id, contrato_id, tipo, caminho_relativo, nome_original, data, seguradora, criado_em'
+const COLUNAS = 'id, cliente_id, contrato_id, cotacao_id, tipo, caminho_relativo, nome_original, data, seguradora, criado_em'
 
 const paraDocumento = (l: Linha): Documento => ({
-  id: l.id, clienteId: l.cliente_id, contratoId: l.contrato_id, tipo: l.tipo,
+  id: l.id, clienteId: l.cliente_id, contratoId: l.contrato_id, cotacaoId: l.cotacao_id, tipo: l.tipo,
   caminhoRelativo: l.caminho_relativo, nomeOriginal: l.nome_original, data: l.data,
   seguradora: l.seguradora, criadoEm: l.criado_em
 })
 
 export function inserirDocumento(
   db: Db,
-  d: Omit<Documento, 'id'>
+  d: Omit<Documento, 'id' | 'cotacaoId'> & { cotacaoId?: number | null }
 ): Documento {
   const r = db.prepare(
-    `INSERT INTO documentos (cliente_id, contrato_id, tipo, caminho_relativo, nome_original, data, seguradora, criado_em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(d.clienteId, d.contratoId, d.tipo, d.caminhoRelativo, d.nomeOriginal, d.data, d.seguradora, d.criadoEm)
+    `INSERT INTO documentos (cliente_id, contrato_id, cotacao_id, tipo, caminho_relativo, nome_original, data, seguradora, criado_em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(d.clienteId, d.contratoId, d.cotacaoId ?? null, d.tipo, d.caminhoRelativo, d.nomeOriginal, d.data, d.seguradora, d.criadoEm)
   return obterDocumento(db, Number(r.lastInsertRowid))!
 }
 
@@ -42,6 +43,14 @@ export function listarDocumentos(db: Db, clienteId: number): Documento[] {
   const linhas = db.prepare(
     `SELECT ${COLUNAS} FROM documentos WHERE cliente_id = ? ORDER BY data DESC, id DESC`
   ).all(clienteId) as Linha[]
+  return linhas.map(paraDocumento)
+}
+
+/** PDFs ligados a uma cotação (continuam ligados a ela depois de fechada). */
+export function listarDocumentosCotacao(db: Db, cotacaoId: number): Documento[] {
+  const linhas = db.prepare(
+    `SELECT ${COLUNAS} FROM documentos WHERE cotacao_id = ? ORDER BY data DESC, id DESC`
+  ).all(cotacaoId) as Linha[]
   return linhas.map(paraDocumento)
 }
 

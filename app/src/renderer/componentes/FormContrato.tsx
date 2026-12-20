@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { CAMPOS_PRODUTO } from '@/shared/produtos'
-import { PRODUTOS, type Contrato, type Produto } from '@/shared/tipos'
+import { PRODUTOS, type Contrato, type NovoContrato, type Produto } from '@/shared/tipos'
 import { Botao } from './Botao'
 
 const campo: CSSProperties = { height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff', width: '100%' }
@@ -25,11 +25,19 @@ export interface FormContratoProps {
   clienteId: number
   aoSalvar: (c: Contrato) => void
   aoCancelar: () => void
+  /** produto já escolhido (ex.: vindo de uma cotação) */
+  produtoInicial?: Produto
+  /** trava o produto (o seletor fica desabilitado) */
+  produtoFixo?: boolean
+  /** em vez de criarContrato (ex.: fechar cotação) */
+  enviar?: (dados: NovoContrato) => Promise<Contrato>
+  /** título do formulário (nome acessível) */
+  titulo?: string
 }
 
 /** Campos genéricos do contrato mais os campos do produto escolhido (CAMPOS_PRODUTO). */
-export function FormContrato({ clienteId, aoSalvar, aoCancelar }: FormContratoProps) {
-  const [produto, setProduto] = useState<Produto>('automovel')
+export function FormContrato({ clienteId, aoSalvar, aoCancelar, produtoInicial = 'automovel', produtoFixo = false, enviar, titulo = 'Novo contrato' }: FormContratoProps) {
+  const [produto, setProduto] = useState<Produto>(produtoInicial)
   const [seguradora, setSeguradora] = useState('')
   const [apolice, setApolice] = useState('')
   const [inicio, setInicio] = useState('')
@@ -58,7 +66,7 @@ export function FormContrato({ clienteId, aoSalvar, aoCancelar }: FormContratoPr
     }
     setSalvando(true)
     try {
-      const c = await window.api.criarContrato({
+      const c = await (enviar ?? ((d: NovoContrato) => window.api.criarContrato(d)))({
         clienteId, produto, seguradora, numeroApolice: apolice, inicio: inicio || undefined, fim,
         premio: valor, formaPagamento: pagamento, camposProduto: extras
       })
@@ -71,10 +79,10 @@ export function FormContrato({ clienteId, aoSalvar, aoCancelar }: FormContratoPr
   }
 
   return (
-    <form onSubmit={salvar} noValidate aria-label="Novo contrato" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <form onSubmit={salvar} noValidate aria-label={titulo} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <label style={rotulo}>
         Produto
-        <select value={produto} onChange={(e) => trocarProduto(e.target.value as Produto)} style={campo}>
+        <select value={produto} disabled={produtoFixo} onChange={(e) => trocarProduto(e.target.value as Produto)} style={campo}>
           {PRODUTOS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
         </select>
       </label>

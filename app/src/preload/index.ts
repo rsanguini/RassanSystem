@@ -35,7 +35,13 @@ const api: Api = {
   anexarPdf: chamar('anexarPdf') as Api['anexarPdf'],
   listarDocumentos: chamar('listarDocumentos') as Api['listarDocumentos'],
   abrirPdf: chamar('abrirPdf') as Api['abrirPdf'],
-  abrirPastaCliente: chamar('abrirPastaCliente') as Api['abrirPastaCliente']
+  abrirPastaCliente: chamar('abrirPastaCliente') as Api['abrirPastaCliente'],
+  listarCotacoes: chamar('listarCotacoes') as Api['listarCotacoes'],
+  criarCotacao: chamar('criarCotacao') as Api['criarCotacao'],
+  mudarEtapaCotacao: chamar('mudarEtapaCotacao') as Api['mudarEtapaCotacao'],
+  alterarRetornoCotacao: chamar('alterarRetornoCotacao') as Api['alterarRetornoCotacao'],
+  fecharCotacao: chamar('fecharCotacao') as Api['fecharCotacao'],
+  listarDocumentosCotacao: chamar('listarDocumentosCotacao') as Api['listarDocumentosCotacao']
 }
 
 contextBridge.exposeInMainWorld('api', api)

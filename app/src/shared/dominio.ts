@@ -26,6 +26,14 @@ export function somarUmAno(iso: string): string {
   return `${p(ano, 4)}-${p(m)}-${p(dia)}`
 }
 
+/** Soma (ou subtrai, se negativo) dias a uma data ISO, sem fuso: cruza mês, ano e fevereiro bissexto. */
+export function somarDias(iso: string, dias: number): string {
+  const [a, m, d] = iso.split('-').map(Number)
+  const t = new Date(Date.UTC(a, m - 1, d + dias))
+  const p = (n: number, tam = 2) => String(n).padStart(tam, '0')
+  return `${p(t.getUTCFullYear(), 4)}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`
+}
+
 export type FaixaVencimento = 'vencido' | 'ate30' | 'de31a60' | 'em_dia'
 
 export function faixaVencimento(dias: number): FaixaVencimento {

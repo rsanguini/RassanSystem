@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   diasParaVencer, faixaVencimento, ordenarRenovacoes, filtrarRenovacoes,
-  separarConcluidos, nomePastaSegura, nomeArquivoPdf, nomeUnico, somarUmAno
+  separarConcluidos, nomePastaSegura, nomeArquivoPdf, nomeUnico, somarUmAno, somarDias
 } from '@/shared/dominio'
 import type { ItemRenovacao } from '@/shared/tipos'
 
@@ -141,4 +141,18 @@ describe('nomeUnico', () => {
   it('ignora caixa (Windows)', () => expect(nomeUnico('A.PDF', ['a.pdf'])).toBe('A (2).PDF'))
   it('sem extensão', () => expect(nomeUnico('nota', ['nota'])).toBe('nota (2)'))
   it('só a última extensão', () => expect(nomeUnico('a.b.pdf', ['a.b.pdf'])).toBe('a.b (2).pdf'))
+})
+
+describe('somarDias', () => {
+  it('soma dias só com texto, cruzando mês, ano e fevereiro bissexto', () => {
+    expect(somarDias('2026-12-20', 3)).toBe('2026-12-23')
+    expect(somarDias('2026-12-30', 3)).toBe('2027-01-02')
+    expect(somarDias('2026-01-30', 3)).toBe('2026-02-02')
+    expect(somarDias('2027-02-27', 3)).toBe('2027-03-02')
+    expect(somarDias('2028-02-27', 3)).toBe('2028-03-01') // 2028 é bissexto (29/02 existe)
+    expect(somarDias('2028-02-28', 1)).toBe('2028-02-29')
+    expect(somarDias('2100-02-28', 1)).toBe('2100-03-01') // 2100 não é bissexto
+    expect(somarDias('2026-03-01', -1)).toBe('2026-02-28')
+    expect(somarDias('2026-12-20', 0)).toBe('2026-12-20')
+  })
 })

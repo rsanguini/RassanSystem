@@ -3,13 +3,14 @@ import type { Api } from '@/shared/api'
 import { criarServicoAcesso, type ServicoAcesso } from './acesso'
 import { RAIZ_CLIENTES, RAIZ_DADOS } from './config'
 import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
-import { listarDocumentos, obterDocumento } from './repos/documentos'
+import { listarDocumentos, listarDocumentosCotacao, obterDocumento } from './repos/documentos'
 import { exigirHoje } from './guardas'
 import { hojeISO } from '@/shared/data'
 import { achaDuplicado, atualizarCliente, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
 import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
 import { cancelarContrato, criarContrato, listarContratos, reativarContrato } from './repos/contratos'
 import { contarInicio, listarRenovaveis, marcarRenovacao, renovar } from './repos/renovacoes'
+import { alterarRetorno, criarCotacao, fecharCotacao, listarCotacoes, mudarEtapa } from './repos/cotacoes'
 import { listarLixeira, moverParaLixeira, restaurarCliente } from './repos/lixeira'
 
 export const CANAIS: (keyof Api)[] = [
@@ -19,7 +20,8 @@ export const CANAIS: (keyof Api)[] = [
   'listarContratos', 'criarContrato', 'cancelarContrato', 'reativarContrato',
   'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
   'escolherPdf', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente',
-  'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio'
+  'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio',
+  'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto). */
@@ -50,6 +52,12 @@ export function registrarIpc(): ServicoAcesso {
     marcarRenovacao: async (id, situacao) => marcarRenovacao(db(), id, situacao),
     renovar: async (id, nova) => renovar(db(), id, nova, hojeISO()),
     contarInicio: async (hoje) => contarInicio(db(), exigirHoje(hoje)),
+    listarCotacoes: async (hoje) => listarCotacoes(db(), exigirHoje(hoje)),
+    criarCotacao: async (d) => criarCotacao(db(), d, hojeISO()),
+    mudarEtapaCotacao: async (id, etapa, motivo) => mudarEtapa(db(), id, etapa, motivo),
+    alterarRetornoCotacao: async (id, retornarEm) => alterarRetorno(db(), id, retornarEm),
+    fecharCotacao: async (id, contrato) => fecharCotacao(db(), id, contrato, hojeISO()),
+    listarDocumentosCotacao: async (id) => listarDocumentosCotacao(db(), id),
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
     darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),

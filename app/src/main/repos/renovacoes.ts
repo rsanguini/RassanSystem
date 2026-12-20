@@ -82,14 +82,15 @@ export function renovar(db: Db, contratoId: number, nova: NovaVigencia, hoje: st
 }
 
 /**
- * Cotações ainda em andamento (nova, enviada ou aguardando) de clientes fora da Lixeira.
- * Critério simples por enquanto; a tarefa de Cotações pode refinar (ex.: usar `retornar_em`).
+ * Cotações abertas (nova, enviada ou aguardando) de clientes fora da Lixeira cuja data de retorno já chegou
+ * (`retornar_em` até `hoje`, inclusive). Sem data de retorno não conta.
  */
-export function contarCotacoesParaRetornar(db: Db, _hoje: string): number {
+export function contarCotacoesParaRetornar(db: Db, hoje: string): number {
   const r = db.prepare(
     `SELECT COUNT(*) AS n FROM cotacoes q JOIN clientes cl ON cl.id = q.cliente_id
-      WHERE cl.apagado_em IS NULL AND q.etapa IN ('nova', 'enviada', 'aguardando')`
-  ).get() as { n: number }
+      WHERE cl.apagado_em IS NULL AND q.etapa IN ('nova', 'enviada', 'aguardando')
+        AND q.retornar_em IS NOT NULL AND q.retornar_em <= ?`
+  ).get(hoje) as { n: number }
   return r.n
 }
 

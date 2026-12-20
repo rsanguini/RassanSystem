@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import logo from './assets/logo-branca.png'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
 import { Clientes } from './telas/Clientes'
+import { Cotacoes } from './telas/Cotacoes'
 import { Inicio } from './telas/Inicio'
 import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
@@ -57,6 +58,8 @@ function Shell() {
             />
           ) : atual === 'clientes' ? (
             <Clientes abrirId={clienteAberto} />
+          ) : atual === 'cotacoes' ? (
+            <Cotacoes />
           ) : atual === 'lixeira' ? (
             <Lixeira />
           ) : (

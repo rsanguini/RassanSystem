@@ -1,6 +1,6 @@
 import type {
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  ItemRenovacao, NovaVigencia, NovoContrato, NovoDocumento, ResumoCliente, SituacaoRenovacao
+  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, NovaVigencia, NovoContrato, NovoDocumento, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
@@ -54,4 +54,12 @@ export interface Api {
   marcarRenovacao(contratoId: number, situacao: SituacaoRenovacao): Promise<void>
   renovar(contratoId: number, nova: NovaVigencia): Promise<Contrato>
   contarInicio(hoje: string): Promise<ContagemInicio>
+  // Cotações. O sistema só registra pedido, andamento e PDFs (a cotação é feita fora). Erros chegam em pt-BR.
+  listarCotacoes(hoje: string): Promise<ItemCotacao[]>
+  criarCotacao(dados: NovaCotacao): Promise<Cotacao>
+  mudarEtapaCotacao(id: number, etapa: Etapa, motivo?: string): Promise<void>
+  alterarRetornoCotacao(id: number, retornarEm: string): Promise<void>
+  /** Cria o contrato (mesmas regras de criarContrato), fecha a cotação e liga os PDFs dela ao contrato. */
+  fecharCotacao(id: number, contrato: NovoContrato): Promise<Contrato>
+  listarDocumentosCotacao(id: number): Promise<Documento[]>
 }
