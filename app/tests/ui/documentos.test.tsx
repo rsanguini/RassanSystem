@@ -7,7 +7,7 @@ import { SEGURADORAS } from '@/shared/seguradoras'
 import type { ContratoFicha, Documento } from '@/shared/tipos'
 
 const doc: Documento = {
-  id: 5, clienteId: 7, contratoId: null, cotacaoId: null, tipo: 'apolice', caminhoRelativo: 'Maria/Geral/2026-01-09_Apolice_PortoSeguro.pdf',
+  id: 5, clienteId: 7, contratoId: null, cotacaoId: null, sinistroId: null, tipo: 'apolice', caminhoRelativo: 'Maria/Geral/2026-01-09_Apolice_PortoSeguro.pdf',
   nomeOriginal: 'apolice.pdf', data: '2026-01-09', seguradora: 'Porto Seguro', criadoEm: '2026-01-09'
 }
 const contrato = {

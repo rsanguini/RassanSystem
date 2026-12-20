@@ -31,6 +31,8 @@ function instalar(sobre: Partial<Api> = {}) {
     cancelarContrato: vi.fn().mockResolvedValue(undefined),
     reativarContrato: vi.fn().mockResolvedValue(undefined),
     listarBeneficiarios: vi.fn().mockResolvedValue([]),
+    listarSinistrosDoContrato: vi.fn().mockResolvedValue([]),
+    listarDocumentosSinistro: vi.fn().mockResolvedValue([]),
     adicionarBeneficiario: vi.fn().mockResolvedValue(undefined),
     darSaidaBeneficiario: vi.fn().mockResolvedValue(undefined),
     ...sobre

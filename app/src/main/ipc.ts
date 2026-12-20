@@ -3,7 +3,7 @@ import type { Api } from '@/shared/api'
 import { criarServicoAcesso, type ServicoAcesso } from './acesso'
 import { RAIZ_CLIENTES, RAIZ_DADOS } from './config'
 import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
-import { listarDocumentos, listarDocumentosCotacao, obterDocumento } from './repos/documentos'
+import { listarDocumentos, listarDocumentosCotacao, listarDocumentosSinistro, obterDocumento } from './repos/documentos'
 import { exigirHoje } from './guardas'
 import { hojeISO } from '@/shared/data'
 import { achaDuplicado, atualizarCliente, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
@@ -11,6 +11,9 @@ import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from
 import { cancelarContrato, criarContrato, listarContratos, reativarContrato } from './repos/contratos'
 import { contarInicio, listarRenovaveis, marcarRenovacao, renovar } from './repos/renovacoes'
 import { alterarRetorno, criarCotacao, fecharCotacao, listarCotacoes, mudarEtapa } from './repos/cotacoes'
+import {
+  abrirSinistro, listarCancelados, listarSinistros, listarSinistrosDoContrato, mudarSituacaoSinistro
+} from './repos/sinistros'
 import { listarLixeira, moverParaLixeira, restaurarCliente } from './repos/lixeira'
 
 export const CANAIS: (keyof Api)[] = [
@@ -21,7 +24,9 @@ export const CANAIS: (keyof Api)[] = [
   'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
   'escolherPdf', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente',
   'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio',
-  'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao'
+  'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao',
+  'abrirSinistro', 'mudarSituacaoSinistro', 'listarSinistros', 'listarSinistrosDoContrato', 'listarDocumentosSinistro',
+  'listarCancelados'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto). */
@@ -58,6 +63,12 @@ export function registrarIpc(): ServicoAcesso {
     alterarRetornoCotacao: async (id, retornarEm) => alterarRetorno(db(), id, retornarEm),
     fecharCotacao: async (id, contrato) => fecharCotacao(db(), id, contrato, hojeISO()),
     listarDocumentosCotacao: async (id) => listarDocumentosCotacao(db(), id),
+    abrirSinistro: async (d) => abrirSinistro(db(), d, hojeISO()),
+    mudarSituacaoSinistro: async (id, situacao) => mudarSituacaoSinistro(db(), id, situacao, hojeISO()),
+    listarSinistros: async () => listarSinistros(db()),
+    listarSinistrosDoContrato: async (contratoId) => listarSinistrosDoContrato(db(), contratoId),
+    listarDocumentosSinistro: async (id) => listarDocumentosSinistro(db(), id),
+    listarCancelados: async () => listarCancelados(db()),
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
     darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),

@@ -6,6 +6,7 @@ import { PRODUTOS, type Beneficiario, type ContratoFicha } from '@/shared/tipos'
 import { Botao } from './Botao'
 import { Confirmar } from './Confirmar'
 import { FormContrato, limparErro } from './FormContrato'
+import { SinistrosContrato } from './SinistrosContrato'
 
 const campo: CSSProperties = { height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff', width: '100%' }
 const rotulo: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15, fontWeight: 600, color: '#1B2733' }
@@ -238,6 +239,7 @@ export function ContratosCliente({ clienteId }: { clienteId: number }) {
             {c.produto === 'convenios_saude' && c.camposProduto.tipo_plano === 'empresarial' && (
               <Beneficiarios contrato={c} aoMudar={carregar} />
             )}
+            <SinistrosContrato contrato={c} clienteId={clienteId} />
             <div style={{ display: 'flex', gap: 12 }}>
               {c.situacao === 'ativo' ? (
                 <Botao variante="perigo" onClick={() => abrirCancelar(c)}>Cancelar contrato</Botao>

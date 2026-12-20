@@ -76,6 +76,46 @@ export const SITUACOES_SINISTRO: Record<SituacaoSinistro, string> = {
   aberto: 'Aberto', em_analise: 'Em análise', pago: 'Pago', negado: 'Negado', encerrado: 'Encerrado'
 }
 
+/** Ocorrência ligada a um contrato (pode ser de um contrato cancelado: o fato aconteceu durante a vigência). */
+export interface Sinistro {
+  id: number
+  contratoId: number
+  /** data da ocorrência, ISO AAAA-MM-DD */
+  data: string
+  tipo: string
+  situacao: SituacaoSinistro
+  descricao: string | null
+  criadoEm: string
+}
+
+export interface NovoSinistro {
+  contratoId: number
+  data: string
+  tipo: string
+  descricao?: string
+}
+
+/** Linha da tela Sinistros: o sinistro com o cliente e o seguro. */
+export interface ItemSinistro extends Sinistro {
+  clienteId: number
+  clienteNome: string
+  produto: Produto
+  seguradora: string
+}
+
+/** Linha da tela Cancelamentos. `data` é o cancelamento ou, em "não renovou", o fim da vigência. */
+export interface ItemCancelado {
+  contratoId: number
+  clienteId: number
+  clienteNome: string
+  produto: Produto
+  seguradora: string
+  tipo: 'cancelado' | 'nao_renovou'
+  data: string
+  /** só em "cancelado" */
+  motivo: string | null
+}
+
 export interface ItemRenovacao {
   contratoId: number
   clienteId: number
@@ -217,6 +257,7 @@ export interface Documento {
   clienteId: number
   contratoId: number | null
   cotacaoId: number | null
+  sinistroId: number | null
   tipo: TipoDocumento
   /** relativo à raiz das pastas dos clientes, sempre com "/" */
   caminhoRelativo: string
@@ -232,6 +273,8 @@ export interface NovoDocumento {
   contratoId?: number
   /** PDF de uma cotação: vai para a subpasta "Cotações" do cliente (não combina com contratoId) */
   cotacaoId?: number
+  /** PDF de um sinistro: vai para a subpasta "Sinistros", só com tipo "outro" (não combina com contratoId nem cotacaoId) */
+  sinistroId?: number
   origem: string
   tipo: TipoDocumento
   data: string

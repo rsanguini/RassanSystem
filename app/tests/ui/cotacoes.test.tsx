@@ -10,7 +10,7 @@ const q = (o: Partial<ItemCotacao> = {}): ItemCotacao => ({
   retornarEm: '2099-01-10', motivoPerda: null, contratoId: null, criadoEm: '2026-12-01', atrasada: false, ...o
 })
 const doc: Documento = {
-  id: 77, clienteId: 10, contratoId: null, cotacaoId: 1, tipo: 'cotacao',
+  id: 77, clienteId: 10, contratoId: null, cotacaoId: 1, sinistroId: null, tipo: 'cotacao',
   caminhoRelativo: 'Ana/Cotações/2026-12-19_Cotacao_Porto.pdf', nomeOriginal: 'c.pdf', data: '2026-12-19',
   seguradora: 'Porto', criadoEm: '2026-12-19'
 }

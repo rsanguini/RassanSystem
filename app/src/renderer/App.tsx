@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import logo from './assets/logo-branca.png'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
+import { Cancelamentos } from './telas/Cancelamentos'
 import { Clientes } from './telas/Clientes'
 import { Cotacoes } from './telas/Cotacoes'
 import { Inicio } from './telas/Inicio'
@@ -8,6 +9,7 @@ import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
 import { PrimeiroAcesso } from './telas/PrimeiroAcesso'
 import { Renovacoes, type FiltroFaixa } from './telas/Renovacoes'
+import { Sinistros } from './telas/Sinistros'
 
 type Fase = 'carregando' | 'primeiro_acesso' | 'bloqueado' | 'aberto'
 
@@ -60,6 +62,10 @@ function Shell() {
             <Clientes abrirId={clienteAberto} />
           ) : atual === 'cotacoes' ? (
             <Cotacoes />
+          ) : atual === 'sinistros' ? (
+            <Sinistros aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
+          ) : atual === 'cancelamentos' ? (
+            <Cancelamentos aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
           ) : atual === 'lixeira' ? (
             <Lixeira />
           ) : (

@@ -169,8 +169,27 @@ describe('menu', () => {
     await u.type(await screen.findByLabelText('Senha'), 'senha-12345')
     await u.click(screen.getByRole('button', { name: 'Entrar' }))
     await screen.findByRole('navigation')
+    await u.click(screen.getByRole('button', { name: 'Configurações' }))
+    expect(screen.getByRole('heading', { name: 'Configurações' })).toBeInTheDocument()
+    expect(screen.getByText('Em construção')).toBeInTheDocument()
+  })
+
+  it('Sinistros e Cancelamentos têm tela própria no menu', async () => {
+    const u = userEvent.setup()
+    instalar({
+      listarSinistros: vi.fn().mockResolvedValue([]),
+      listarCancelados: vi.fn().mockResolvedValue([])
+    })
+    render(<App />)
+    await u.type(await screen.findByLabelText('Senha'), 'senha-12345')
+    await u.click(screen.getByRole('button', { name: 'Entrar' }))
+    await screen.findByRole('navigation')
     await u.click(screen.getByRole('button', { name: 'Sinistros' }))
     expect(screen.getByRole('heading', { name: 'Sinistros' })).toBeInTheDocument()
-    expect(screen.getByText('Em construção')).toBeInTheDocument()
+    expect(await screen.findByText('Nenhum sinistro registrado ainda.')).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'Cancelamentos' }))
+    expect(screen.getByRole('heading', { name: 'Cancelamentos' })).toBeInTheDocument()
+    expect(await screen.findByText(/Nenhum cancelamento/)).toBeInTheDocument()
+    expect(screen.queryByText('Em construção')).not.toBeInTheDocument()
   })
 })

@@ -41,7 +41,13 @@ const api: Api = {
   mudarEtapaCotacao: chamar('mudarEtapaCotacao') as Api['mudarEtapaCotacao'],
   alterarRetornoCotacao: chamar('alterarRetornoCotacao') as Api['alterarRetornoCotacao'],
   fecharCotacao: chamar('fecharCotacao') as Api['fecharCotacao'],
-  listarDocumentosCotacao: chamar('listarDocumentosCotacao') as Api['listarDocumentosCotacao']
+  listarDocumentosCotacao: chamar('listarDocumentosCotacao') as Api['listarDocumentosCotacao'],
+  abrirSinistro: chamar('abrirSinistro') as Api['abrirSinistro'],
+  mudarSituacaoSinistro: chamar('mudarSituacaoSinistro') as Api['mudarSituacaoSinistro'],
+  listarSinistros: chamar('listarSinistros') as Api['listarSinistros'],
+  listarSinistrosDoContrato: chamar('listarSinistrosDoContrato') as Api['listarSinistrosDoContrato'],
+  listarDocumentosSinistro: chamar('listarDocumentosSinistro') as Api['listarDocumentosSinistro'],
+  listarCancelados: chamar('listarCancelados') as Api['listarCancelados']
 }
 
 contextBridge.exposeInMainWorld('api', api)

@@ -1,6 +1,6 @@
 import type {
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, NovaVigencia, NovoContrato, NovoDocumento, ResumoCliente, SituacaoRenovacao
+  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
@@ -62,4 +62,12 @@ export interface Api {
   /** Cria o contrato (mesmas regras de criarContrato), fecha a cotação e liga os PDFs dela ao contrato. */
   fecharCotacao(id: number, contrato: NovoContrato): Promise<Contrato>
   listarDocumentosCotacao(id: number): Promise<Documento[]>
+  // Sinistros e Cancelamentos. Datas AAAA-MM-DD; o main usa o relógio local ("hoje") para validar e para o histórico.
+  abrirSinistro(dados: NovoSinistro): Promise<Sinistro>
+  mudarSituacaoSinistro(id: number, situacao: SituacaoSinistro): Promise<void>
+  listarSinistros(): Promise<ItemSinistro[]>
+  listarSinistrosDoContrato(contratoId: number): Promise<Sinistro[]>
+  listarDocumentosSinistro(id: number): Promise<Documento[]>
+  /** Cancelados e "não renovou". Reativar usa `reativarContrato` (cancelado) ou `marcarRenovacao(id, 'sem_contato')`. */
+  listarCancelados(): Promise<ItemCancelado[]>
 }

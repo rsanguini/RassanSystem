@@ -15,28 +15,32 @@ export interface FormAnexarPdfProps {
   clienteId: number
   /** PDF de uma cotação: tipo "Cotação" já escolhido, sem escolha de contrato */
   cotacaoId?: number
+  /** PDF de um sinistro: tipo "Outro" fixo, sem escolha de contrato (o contrato é o do sinistro) */
+  sinistroId?: number
+  /** preenche a seguradora (ex.: a do contrato do sinistro) */
+  seguradoraInicial?: string
   aoGuardar: () => void
   aoCancelar: () => void
 }
 
 /** Escolher PDF, tipo, data e seguradora; guarda pela API (copia o arquivo para a pasta do cliente). */
-export function FormAnexarPdf({ clienteId, cotacaoId, aoGuardar, aoCancelar }: FormAnexarPdfProps) {
+export function FormAnexarPdf({ clienteId, cotacaoId, sinistroId, seguradoraInicial = '', aoGuardar, aoCancelar }: FormAnexarPdfProps) {
   const [contratos, setContratos] = useState<ContratoFicha[]>([])
   const [erro, setErro] = useState('')
   const [origem, setOrigem] = useState('')
-  const [tipo, setTipo] = useState<TipoDocumento>(cotacaoId !== undefined ? 'cotacao' : 'apolice')
+  const [tipo, setTipo] = useState<TipoDocumento>(cotacaoId !== undefined ? 'cotacao' : sinistroId !== undefined ? 'outro' : 'apolice')
   const [data, setData] = useState(hojeISO())
-  const [seguradora, setSeguradora] = useState('')
+  const [seguradora, setSeguradora] = useState(seguradoraInicial)
   const [contratoId, setContratoId] = useState('')
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
-    if (cotacaoId !== undefined) return
+    if (cotacaoId !== undefined || sinistroId !== undefined) return
     window.api.listarContratos(clienteId, hojeISO()).then(setContratos).catch(() => {
       setContratos([])
       setErro('Não foi possível carregar os contratos.')
     })
-  }, [clienteId, cotacaoId])
+  }, [clienteId, cotacaoId, sinistroId])
 
   async function escolher() {
     setErro('')
@@ -57,7 +61,8 @@ export function FormAnexarPdf({ clienteId, cotacaoId, aoGuardar, aoCancelar }: F
       await window.api.anexarPdf({
         clienteId, origem, tipo, data, seguradora: seguradora.trim(),
         contratoId: contratoId ? Number(contratoId) : undefined,
-        ...(cotacaoId !== undefined ? { cotacaoId } : {})
+        ...(cotacaoId !== undefined ? { cotacaoId } : {}),
+        ...(sinistroId !== undefined ? { sinistroId } : {})
       })
       aoGuardar()
     } catch (err) {
@@ -78,14 +83,16 @@ export function FormAnexarPdf({ clienteId, cotacaoId, aoGuardar, aoCancelar }: F
         <Botao variante="secundario" onClick={() => void escolher()}>Escolher PDF</Botao>
         <span>{origem ? nomeDoArquivo(origem) : 'Nenhum arquivo escolhido'}</span>
       </div>
-      <label style={rotulo}>
-        Tipo
-        <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDocumento)} style={campo}>
-          {(Object.keys(TIPOS_DOCUMENTO) as TipoDocumento[]).map((t) => (
-            <option key={t} value={t}>{TIPOS_DOCUMENTO[t]}</option>
-          ))}
-        </select>
-      </label>
+      {sinistroId === undefined && (
+        <label style={rotulo}>
+          Tipo
+          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDocumento)} style={campo}>
+            {(Object.keys(TIPOS_DOCUMENTO) as TipoDocumento[]).map((t) => (
+              <option key={t} value={t}>{TIPOS_DOCUMENTO[t]}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label style={rotulo}>
         Data do documento
         <input type="date" value={data} onChange={(e) => setData(e.target.value)} style={campo} />
@@ -97,7 +104,7 @@ export function FormAnexarPdf({ clienteId, cotacaoId, aoGuardar, aoCancelar }: F
           {SEGURADORAS.map((s) => <option key={s} value={s} />)}
         </datalist>
       </label>
-      {cotacaoId === undefined && (
+      {cotacaoId === undefined && sinistroId === undefined && (
         <label style={rotulo}>
           Contrato (opcional)
           <select value={contratoId} onChange={(e) => setContratoId(e.target.value)} style={campo}>

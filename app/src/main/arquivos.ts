@@ -98,7 +98,21 @@ export function pastaDoCliente(db: Db, raizClientes: string, clienteId: number):
   }
 }
 
+/** Contrato do sinistro, se o sinistro é do cliente (a subpasta de sinistros não depende do produto). */
+function contratoDoSinistro(db: Db, o: NovoDocumento): number {
+  if (o.contratoId !== undefined || o.cotacaoId !== undefined) {
+    throw new ValidacaoPdf('Um PDF não pode ser de sinistro e de contrato ou cotação ao mesmo tempo.')
+  }
+  if (o.tipo !== 'outro') throw new ValidacaoPdf('PDF de sinistro: o tipo do documento é "Outro".')
+  const s = db.prepare(
+    'SELECT c.id, c.cliente_id FROM sinistros s JOIN contratos c ON c.id = s.contrato_id WHERE s.id = ?'
+  ).get(o.sinistroId) as { id: number; cliente_id: number } | undefined
+  if (!s || s.cliente_id !== o.clienteId) throw new ValidacaoPdf('Sinistro não encontrado para este cliente.')
+  return s.id
+}
+
 function nomeSubpasta(db: Db, o: NovoDocumento): string {
+  if (o.sinistroId !== undefined) return 'Sinistros' // validado em contratoDoSinistro, logo depois
   if (o.cotacaoId !== undefined) {
     if (o.contratoId !== undefined) throw new ValidacaoPdf('Um PDF não pode ser de cotação e de contrato ao mesmo tempo.')
     const q = db.prepare('SELECT cliente_id, etapa FROM cotacoes WHERE id = ?').get(o.cotacaoId) as { cliente_id: number; etapa: string } | undefined
@@ -160,6 +174,7 @@ export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento, 
   const existe = db.prepare('SELECT 1 FROM clientes WHERE id = ?').get(o.clienteId)
   if (!existe) throw new ValidacaoPdf('Cliente não encontrado.')
   const sub = nomeSubpasta(db, o)
+  const contratoDeSinistro = o.sinistroId !== undefined ? contratoDoSinistro(db, o) : null
   const tamanho = await validarOrigem(o.origem)
 
   const pastaCliente = pastaDoCliente(db, raizClientes, o.clienteId)
@@ -205,8 +220,9 @@ export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento, 
     }
     return inserirDocumento(db, {
       clienteId: o.clienteId,
-      contratoId: o.contratoId ?? null,
+      contratoId: contratoDeSinistro ?? o.contratoId ?? null,
       cotacaoId: o.cotacaoId ?? null,
+      sinistroId: o.sinistroId ?? null,
       tipo: o.tipo,
       caminhoRelativo: `${prefixo}${basename(final)}`,
       nomeOriginal: basename(o.origem),
