@@ -9,3 +9,6 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+asarUnpack:
+  - '**/*.node'
+npmRebuild: true
