@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Primeiro acesso</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;background:#004182;font-family:Inter,system-ui,sans-serif;color:#fff;display:flex;align-items:center;justify-content:center;gap:96px;padding:64px">
+<div style="width:520px;display:flex;flex-direction:column;gap:28px">
+<img src="/_blob/36e1f2c8fce91091ef42ff6d7aabac60" alt="Rassan Corretora de Seguros" style="width:300px;height:auto">
+<div style="height:3px;width:80px;background:#A88E71"></div>
+<h1 style="margin:0;font-size:64px;line-height:1.02;font-weight:800;letter-spacing:-0.04em">Tudo dos seus clientes <span style="color:#A88E71">num só lugar</span></h1>
+<p style="margin:0;font-size:20px;line-height:1.5;color:#D6E0EC">Vencimentos, cotações, renovações e documentos. Funciona sem internet.</p>
+</div>
+<div style="width:440px;box-sizing:border-box;background:#fff;color:#1B2733;border-radius:20px;padding:40px;display:flex;flex-direction:column;gap:20px">
+<h2 style="margin:0;font-size:26px;font-weight:800;letter-spacing:-0.02em;color:#004182">Primeiro acesso</h2>
+<p style="margin:0;color:#5B6672;line-height:1.5">Crie a senha que vai abrir o sistema neste computador. Ela é pedida toda vez que o programa abrir.</p>
+<label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:15px">Senha
+<input type="password" value="••••••••••" style="height:48px;border:1px solid #CFC7BB;border-radius:10px;padding:0 16px;font-size:16px;font-family:inherit;box-sizing:border-box">
+</label>
+<label style="display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:15px">Repita a senha
+<input type="password" value="••••••••••" style="height:48px;border:1px solid #CFC7BB;border-radius:10px;padding:0 16px;font-size:16px;font-family:inherit;box-sizing:border-box">
+</label>
+<div style="background:#F5EEE4;border:1px solid #A88E71;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.5">Depois de criar a senha, o sistema mostra um <strong>código de recuperação</strong>. Imprima e guarde em local seguro: ele é a única forma de entrar se a senha for esquecida.</div>
+<div style="height:50px;background:#004182;color:#fff;border-radius:10px;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center">Criar senha e entrar</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

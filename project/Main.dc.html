@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sistema Rassan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+table{border-collapse:collapse;width:100%}
+th{text-align:left;font-size:13px;font-weight:600;color:#5B6672;padding:10px 14px;border-bottom:1px solid #E5DFD6;white-space:nowrap}
+td{padding:14px;border-bottom:1px solid #EFEAE2;font-size:15px;vertical-align:middle}
+</style>
+</helmet>
+<div style="display:flex;flex-wrap:wrap;min-height:960px;font-family:Inter,system-ui,sans-serif;background:#F6F4F0;color:#1B2733;font-size:15px">
+
+<aside style="flex:0 0 248px;background:#004182;color:#fff;box-sizing:border-box;padding:28px 16px;display:flex;flex-direction:column;gap:28px">
+<img src="/_blob/36e1f2c8fce91091ef42ff6d7aabac60" alt="Rassan Corretora de Seguros" style="width:200px;height:auto;margin:0 8px">
+<div style="height:2px;width:56px;background:#A88E71;margin:0 8px"></div>
+<nav style="display:flex;flex-direction:column;gap:6px">
+<sc-for list="{{ nav }}" as="item" hint-placeholder-count="7">
+<button onClick="{{ item.go }}" style="{{ item.style }}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ item.icon }}"/></svg>
+<span>{{ item.label }}</span>
+</button>
+</sc-for>
+</nav>
+<div style="margin-top:auto;padding:0 8px;font-size:13px;line-height:1.5;color:#C9D6E6">Funciona sem internet.<br>Dados guardados só neste computador.</div>
+</aside>
+
+<main style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+<header style="background:#fff;border-bottom:1px solid #E5DFD6;padding:16px 32px;display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<input aria-label="Buscar cliente" value="{{ query }}" onInput="{{ onQuery }}" placeholder="Buscar por nome, CPF, CNPJ ou placa" style="flex:1 1 320px;min-width:0;box-sizing:border-box;height:48px;border:1px solid #CFC7BB;border-radius:10px;padding:0 16px;font-size:16px;font-family:inherit;color:#1B2733;background:#fff">
+<span style="font-size:13px;font-weight:600;color:#004182;background:#E3ECF7;padding:6px 12px;border-radius:999px">Dados de exemplo</span>
+</header>
+
+<div style="padding:32px;display:flex;flex-direction:column;gap:24px">
+
+<sc-if value="{{ isInicio }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Início</h1>
+<p style="margin:6px 0 0;color:#5B6672">Hoje é 19/12/2026. Veja o que precisa de atenção.</p>
+</div>
+<sc-if value="{{ backupLate }}" hint-placeholder-val="{{ true }}">
+<div style="background:#F5EEE4;border:1px solid #A88E71;border-radius:12px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+<div><strong style="color:#004182">HD externo sem cópia.</strong> O último backup no HD externo foi em 11/12/2026, há 8 dias. Conecte o disco e faça o backup.</div>
+<button onClick="{{ doBackup }}" style="background:#004182;color:#fff;border:0;border-radius:10px;height:44px;padding:0 20px;font-size:15px;font-weight:600">Fazer backup agora</button>
+</div>
+</sc-if>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<div style="flex:1 1 220px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:20px 24px">
+<div style="font-size:44px;font-weight:800;color:#004182;line-height:1">{{ n30 }}</div>
+<div style="margin-top:8px;font-weight:600">Vencem em até 30 dias</div>
+</div>
+<div style="flex:1 1 220px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:20px 24px">
+<div style="font-size:44px;font-weight:800;color:#004182;line-height:1">{{ n60 }}</div>
+<div style="margin-top:8px;font-weight:600">Vencem de 31 a 60 dias</div>
+</div>
+<div style="flex:1 1 220px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:20px 24px">
+<div style="font-size:44px;font-weight:800;color:#004182;line-height:1">{{ nRet }}</div>
+<div style="margin-top:8px;font-weight:600">Cotações para retornar</div>
+</div>
+<div style="flex:1 1 220px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:20px 24px">
+<div style="font-size:44px;font-weight:800;color:#004182;line-height:1">{{ nSin }}</div>
+<div style="margin-top:8px;font-weight:600">Sinistros em andamento</div>
+</div>
+</div>
+<section style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:8px 8px 4px">
+<h2 style="margin:0;padding:16px 14px 8px;font-size:18px;font-weight:700">O que vence primeiro</h2>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Cliente</th><th>Seguro ou plano</th><th>Seguradora</th><th>Vence em</th><th>Situação</th><th></th></tr></thead>
+<tbody>
+<sc-for list="{{ proximos }}" as="r" hint-placeholder-count="5">
+<tr>
+<td style="font-weight:600">{{ r.nome }}</td>
+<td>{{ r.prod }}<div style="font-size:13px;color:#5B6672">{{ r.det }}</div></td>
+<td>{{ r.seg }}</td>
+<td style="white-space:nowrap">{{ r.vence }}</td>
+<td><span style="{{ r.badge }}">{{ r.sit }}</span></td>
+<td><button onClick="{{ r.open }}" style="background:#fff;color:#004182;border:1px solid #004182;border-radius:8px;height:40px;padding:0 16px;font-size:14px;font-weight:600;white-space:nowrap">Abrir ficha</button></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isClientes }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Clientes</h1>
+<p style="margin:6px 0 0;color:#5B6672">{{ clientesTexto }}</p>
+</div>
+<button style="background:#004182;color:#fff;border:0;border-radius:10px;height:48px;padding:0 24px;font-size:16px;font-weight:600">+ Novo cliente</button>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:13px;font-weight:700;color:#5B6672;margin-right:4px">Mostrar</span>
+<sc-for list="{{ cliChips }}" as="c" hint-placeholder-count="4"><button onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</button></sc-for>
+<span style="font-size:13px;color:#5B6672;margin-left:6px">em ordem alfabética</span></div>
+<section style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:8px 8px 4px">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Nome</th><th>Tipo</th><th>Contratos</th><th>Próximo vencimento</th><th></th></tr></thead>
+<tbody>
+<sc-for list="{{ clientesLista }}" as="c" hint-placeholder-count="6">
+<tr>
+<td style="font-weight:600">{{ c.nome }}</td>
+<td>{{ c.tipo }}</td>
+<td>{{ c.qtd }}</td>
+<td style="white-space:nowrap">{{ c.prox }}</td>
+<td><button onClick="{{ c.open }}" style="background:#fff;color:#004182;border:1px solid #004182;border-radius:8px;height:40px;padding:0 16px;font-size:14px;font-weight:600;white-space:nowrap">Abrir ficha</button></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<sc-if value="{{ semResultado }}" hint-placeholder-val="{{ false }}">
+<p style="margin:0;padding:24px 14px;color:#5B6672">Nenhum cliente encontrado para esta busca.</p>
+</sc-if>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isFicha }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<button onClick="{{ goClientes }}" style="align-self:flex-start;background:none;border:0;color:#004182;font-size:15px;font-weight:600;padding:8px 0">← Voltar para Clientes</button>
+<section style="background:#fff;border:1px solid #E5DFD6;border-top:4px solid #A88E71;border-radius:14px;padding:24px;display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between">
+<div style="min-width:0">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+<h1 style="margin:0;font-size:30px;font-weight:800;letter-spacing:-0.02em;color:#004182">{{ f.nome }}</h1>
+<span style="background:#EEEAE4;color:#4A5460;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:600">{{ f.tipo }}</span>
+</div>
+<p style="margin:8px 0 0;color:#5B6672">{{ f.tel }} · {{ f.mail }}</p>
+<p style="margin:6px 0 0;color:#5B6672;font-size:14px">Pasta no computador: {{ f.pasta }}</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:10px">
+<button style="background:#004182;color:#fff;border:0;border-radius:10px;height:46px;padding:0 20px;font-size:15px;font-weight:600">Anexar PDF</button>
+<button style="background:#F1EBE3;color:#004182;border:1px solid #A88E71;border-radius:10px;height:46px;padding:0 20px;font-size:15px;font-weight:600">Abrir pasta</button>
+<button onClick="{{ f.delClick }}" style="{{ f.delStyle }}">{{ f.delLabel }}</button>
+</div>
+</section>
+
+<section>
+<h2 style="margin:0 0 12px;font-size:18px;font-weight:700">Seguros e planos</h2>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<sc-for list="{{ f.ct }}" as="k" hint-placeholder-count="2">
+<div style="flex:1 1 300px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between">
+<strong style="font-size:17px">{{ k.prod }}</strong>
+<span style="{{ k.badge }}">{{ k.sit }}</span>
+</div>
+<div style="color:#5B6672">{{ k.det }}</div>
+<div>{{ k.seg }}</div>
+<div style="font-size:14px;color:#5B6672">Vigência até {{ k.vence }}</div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<sc-if value="{{ f.hasCot }}" hint-placeholder-val="{{ false }}">
+<section style="background:#EEF3F9;border:1px solid #C7D6E8;border-radius:14px;padding:16px 20px">
+<strong style="color:#004182">Cotação em andamento:</strong> {{ f.cot }}
+</section>
+</sc-if>
+
+<sc-if value="{{ f.hasBen }}" hint-placeholder-val="{{ false }}">
+<section style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:8px 8px 12px">
+<h2 style="margin:0;padding:16px 14px 8px;font-size:18px;font-weight:700">Beneficiários do plano ({{ f.benTotal }} vidas ativas)</h2>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Nome</th><th>Tipo</th><th>Entrada</th><th>Situação</th></tr></thead>
+<tbody>
+<sc-for list="{{ f.ben }}" as="b" hint-placeholder-count="4">
+<tr><td style="font-weight:600">{{ b.nome }}</td><td>{{ b.tipo }}</td><td>{{ b.entrada }}</td><td>{{ b.sit }}</td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<p style="margin:8px 14px 0;font-size:14px;color:#5B6672">Mostrando 4 de {{ f.benTotal }}. Entrada e saída de vidas ficam registradas com data.</p>
+</section>
+</sc-if>
+
+<section style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:8px 20px 12px">
+<h2 style="margin:0;padding:16px 0 8px;font-size:18px;font-weight:700">Documentos</h2>
+<sc-for list="{{ f.docs }}" as="d" hint-placeholder-count="3">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid #EFEAE2">
+<span style="display:flex;gap:12px;align-items:center;min-width:0">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#004182" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></svg>
+<span style="word-break:break-all">{{ d.nome }}</span>
+</span>
+<button style="background:#fff;color:#004182;border:1px solid #004182;border-radius:8px;height:40px;padding:0 16px;font-size:14px;font-weight:600">Abrir PDF</button>
+</div>
+</sc-for>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isCotacoes }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Cotações</h1>
+<p style="margin:6px 0 0;color:#5B6672">Para vender algo novo. A cotação é feita no Agger; aqui você acompanha o pedido e guarda os PDFs.</p>
+</div>
+<div style="display:flex;gap:16px;overflow-x:auto;padding-bottom:8px;align-items:flex-start">
+<sc-for list="{{ colunas }}" as="col" hint-placeholder-count="5">
+<div style="flex:1 0 220px;background:#EDE8E0;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 4px 2px"><strong>{{ col.nome }}</strong><span style="background:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600">{{ col.qtd }}</span></div>
+<sc-for list="{{ col.cards }}" as="card" hint-placeholder-count="2">
+<div style="background:#fff;border:1px solid #E5DFD6;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px">
+<strong>{{ card.cli }}</strong>
+<span style="color:#5B6672">{{ card.prod }}</span>
+<span style="font-size:13px;color:#5B6672">{{ card.ret }}</span>
+<span style="font-size:13px;color:#5B6672">Origem: {{ card.orig }}</span>
+<sc-if value="{{ card.hasA }}" hint-placeholder-val="{{ true }}">
+<button onClick="{{ card.fa }}" style="margin-top:6px;background:#004182;color:#fff;border:0;border-radius:8px;height:40px;font-size:14px;font-weight:600">{{ card.la }}</button>
+</sc-if>
+<sc-if value="{{ card.hasB }}" hint-placeholder-val="{{ false }}">
+<button onClick="{{ card.fb }}" style="background:#fff;color:#004182;border:1px solid #004182;border-radius:8px;height:40px;font-size:14px;font-weight:600">{{ card.lb }}</button>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isRenovacoes }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Renovações</h1>
+<p style="margin:6px 0 0;color:#5B6672">Seguros que já existem e vencem nos próximos 60 dias. Marque como está cada renovação.</p>
+</div>
+<div style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:13px;font-weight:700;color:#5B6672;width:92px">Situação</span>
+<sc-for list="{{ renSitChips }}" as="c" hint-placeholder-count="6"><button onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</button></sc-for></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:13px;font-weight:700;color:#5B6672;width:92px">Produto</span>
+<sc-for list="{{ renProdChips }}" as="c" hint-placeholder-count="4"><button onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</button></sc-for></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span style="font-size:13px;font-weight:700;color:#5B6672;width:92px">Ordenar por</span>
+<sc-for list="{{ renSortChips }}" as="c" hint-placeholder-count="3"><button onClick="{{ c.go }}" style="{{ c.style }}">{{ c.label }}</button></sc-for></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<sc-if value="{{ renEmpty }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:16px 4px;color:#5B6672">Nenhuma renovação com esses filtros.</p></sc-if>
+<sc-for list="{{ renRows }}" as="r" hint-placeholder-count="5">
+<div style="{{ r.cardStyle }}">
+<div style="min-width:220px;flex:1 1 260px">
+<strong style="font-size:16px">{{ r.nome }}</strong>
+<div style="color:#5B6672">{{ r.prod }} · {{ r.det }}</div>
+<div style="font-size:14px;color:#5B6672;margin-top:2px">Vence em {{ r.vence }} ({{ r.dias }} dias) · <span style="{{ r.badge }}">{{ r.estado }}</span></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="3">
+<button onClick="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<sc-if value="{{ renHasDone }}" hint-placeholder-val="{{ false }}"><button onClick="{{ toggleDone }}" style="align-self:flex-start;background:none;border:0;color:#004182;font-size:15px;font-weight:600;padding:8px 0">{{ renDoneLabel }}</button></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isSinistros }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Sinistros</h1>
+<p style="margin:6px 0 0;color:#5B6672">Ocorrências de cada seguro, com andamento e PDFs do processo. Nada é apagado, só encerrado.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<sc-for list="{{ sinRows }}" as="r" hint-placeholder-count="3">
+<div style="{{ r.cardStyle }}">
+<div style="min-width:220px;flex:1 1 260px">
+<strong style="font-size:16px">{{ r.nome }}</strong>
+<div style="color:#5B6672">{{ r.prod }} · {{ r.tipo }}</div>
+<div style="font-size:14px;color:#5B6672;margin-top:2px">Ocorrido em {{ r.data }} · <span style="{{ r.badge }}">{{ r.estado }}</span></div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:8px">
+<sc-for list="{{ r.opts }}" as="o" hint-placeholder-count="4">
+<button onClick="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isCancel }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Cancelamentos</h1>
+<p style="margin:6px 0 0;color:#5B6672">Seguros cancelados no meio da vigência e os que não foram renovados. Nada é apagado: o contrato continua no histórico e pode ser reativado.</p>
+</div>
+<section style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:8px 8px 4px">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Cliente</th><th>Seguro ou plano</th><th>Situação</th><th>Data</th><th>Motivo</th><th></th></tr></thead>
+<tbody>
+<sc-for list="{{ cancels }}" as="c" hint-placeholder-count="3">
+<tr>
+<td style="font-weight:600">{{ c.nome }}</td><td>{{ c.prod }}</td><td><span style="{{ c.badge }}">{{ c.tipo }}</span></td><td style="white-space:nowrap">{{ c.data }}</td><td>{{ c.motivo }}</td>
+<td><button onClick="{{ c.toggle }}" style="{{ c.style }}">{{ c.label }}</button></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isLixeira }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Lixeira</h1>
+<p style="margin:6px 0 0;color:#5B6672">Clientes apagados ficam aqui por 90 dias, com contratos e PDFs. Restaure com um clique, sem mexer no resto do trabalho.</p>
+</div>
+<section style="background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:8px 8px 4px">
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Cliente</th><th>Tipo</th><th>Apagado em</th><th>Some em</th><th></th></tr></thead>
+<tbody>
+<sc-for list="{{ lixoRows }}" as="c" hint-placeholder-count="2">
+<tr><td style="font-weight:600">{{ c.nome }}</td><td>{{ c.tipo }}</td><td style="white-space:nowrap">{{ c.data }}</td><td style="white-space:nowrap">{{ c.sai }}</td>
+<td><button onClick="{{ c.restore }}" style="background:#004182;color:#fff;border:0;border-radius:8px;height:40px;padding:0 16px;font-size:14px;font-weight:600">Restaurar</button></td></tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<sc-if value="{{ lixoVazia }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:24px 14px;color:#5B6672">A Lixeira está vazia.</p></sc-if>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ isConfig }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div>
+<h1 style="margin:0;font-size:32px;font-weight:800;letter-spacing:-0.02em;color:#004182">Configurações</h1>
+<p style="margin:6px 0 0;color:#5B6672">Senha, backup e recuperação.</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:16px">
+<section style="flex:1 1 340px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:18px;font-weight:700">Backup</h2>
+<p style="margin:0;color:#5B6672">{{ backupTexto }}</p>
+<p style="margin:0;font-size:14px;color:#5B6672">Automático às 12h30 e ao fechar o programa no fim do dia, na pasta C:\Rassan\Backups. Com o HD externo ou pendrive conectado, a cópia vai também para ele. Guarde o disco fora do computador.</p>
+<p style="margin:0;font-size:14px;color:#5B6672">{{ backupExt }}</p>
+<button onClick="{{ doBackup }}" style="align-self:flex-start;background:#004182;color:#fff;border:0;border-radius:10px;height:46px;padding:0 22px;font-size:15px;font-weight:600">Fazer backup agora</button>
+</section>
+<section style="flex:1 1 340px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:18px;font-weight:700">Restaurar dados</h2>
+<p style="margin:0;color:#5B6672">Para problemas graves, como defeito no computador, bug ou troca de máquina. Apagou um cliente sem querer? Use a Lixeira, não precisa restaurar backup.</p>
+<button style="align-self:flex-start;background:#F1EBE3;color:#004182;border:1px solid #A88E71;border-radius:10px;height:46px;padding:0 22px;font-size:15px;font-weight:600">Restaurar de um backup</button>
+</section>
+<section style="flex:1 1 340px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:18px;font-weight:700">Senha e recuperação</h2>
+<p style="margin:0;color:#5B6672">A senha é pedida ao abrir o programa. O código de recuperação foi gerado no primeiro uso e deve ficar impresso em local seguro.</p>
+<button style="align-self:flex-start;background:#F1EBE3;color:#004182;border:1px solid #A88E71;border-radius:10px;height:46px;padding:0 22px;font-size:15px;font-weight:600">Trocar senha</button>
+</section>
+<section style="flex:1 1 340px;background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:10px">
+<h2 style="margin:0;font-size:18px;font-weight:700">Pasta dos clientes</h2>
+<p style="margin:0;color:#5B6672">Os PDFs ficam em pastas normais do Windows, organizadas pelo sistema:</p>
+<p style="margin:0;font-weight:600">C:\Rassan\Clientes\</p>
+</section>
+</div>
+</div>
+</sc-if>
+
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      screen: 'inicio', clientId: 'maria', query: '', backupOk: false,
+      ren: {}, reat: {}, sin: {},
+      renSort: 'urg', renSit: 'Todas', renProd: 'Todos', showDone: false, hold: null,
+      cliF: 'Todos', trash: [], restored: {}, delAsk: false,
+      cot: [
+        { id: 1, cli: 'Lucas Martins', prod: 'Automóvel', orig: 'WhatsApp', stage: 0, ret: 'Retornar hoje' },
+        { id: 2, cli: 'Fernanda Lima', prod: 'Convênios médicos e saúde', orig: 'Instagram', stage: 1, ret: 'Retornar em 23/12' },
+        { id: 3, cli: 'Maria Silva', prod: 'Automóvel (moto)', orig: 'Indicação', stage: 2, ret: 'Retornar em 22/12' },
+        { id: 4, cli: 'Empresa Nova Ltda', prod: 'Convênios médicos e saúde', orig: 'WhatsApp', stage: 2, ret: 'Retornar em 28/12' },
+        { id: 5, cli: 'Carlos Souza', prod: 'Celular', orig: 'WhatsApp', stage: 3, ret: 'Fechada em 15/12' },
+        { id: 6, cli: 'Roberto Dias', prod: 'Automóvel', orig: 'Instagram', stage: 4, ret: 'Perdida: preço' }
+      ]
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const T = { ok: ['#E4F1E8', '#1B6B3A'], warn: ['#FFF0D2', '#8A5300'], info: ['#E3ECF7', '#004182'], late: ['#FBE5E2', '#A4261C'], mute: ['#EEEAE4', '#4A5460'] };
+    const badge = (t) => 'background:' + T[t][0] + ';color:' + T[t][1] + ';padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;display:inline-block';
+    const tone = (d) => (d <= 30 ? 'warn' : d <= 60 ? 'info' : 'ok');
+    const sit = (d) => (d <= 60 ? 'Vence em ' + d + ' dias' : 'Em dia');
+    const go = (screen) => () => this.setState({ screen, delAsk: false });
+    const chip = (on) => 'height:38px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:600;border:1px solid ' + (on ? '#004182' : '#CFC7BB') + ';background:' + (on ? '#004182' : '#fff') + ';color:' + (on ? '#fff' : '#1B2733');
+    const cardBase = 'background:#fff;border:1px solid #E5DFD6;border-radius:14px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between';
+    const cardHold = 'background:#F8F2E9;border:1px solid #A88E71;border-radius:14px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between';
+    const holdThen = (key, old) => { this.setState({ hold: { key, old } }); setTimeout(() => this.setState({ hold: null }), 1800); };
+    const CL = [
+      { id: 'maria', nome: 'Maria Silva', tipo: 'Pessoa', tel: '(11) 90000-0001', mail: 'maria@exemplo.com',
+        ct: [['Automóvel', 'Placa ABC1D23 · Onix 2020 · Proteção completa', 'Porto Seguro', '09/01/2027', 21], ['Convênios médicos e saúde', 'Aniversário do contrato em julho', 'SulAmérica', '01/07/2027', 194]],
+        cot: 'moto, aguardando retorno.',
+        docs: ['2026-01-09_Apolice_Automovel_PortoSeguro.pdf', '2026-12-10_Cotacao_Moto_PortoSeguro.pdf', '2026-07-01_Proposta_Saude_SulAmerica.pdf', '2026-12-05_Boleto_Automovel_PortoSeguro.pdf'] },
+      { id: 'joao', nome: 'João Pereira', tipo: 'Pessoa', tel: '(11) 90000-0002', mail: 'joao@exemplo.com',
+        ct: [['Convênios médicos e saúde', 'Titular e 2 dependentes', 'SulAmérica', '15/01/2027', 27]],
+        docs: ['2026-01-15_Proposta_Saude_SulAmerica.pdf', '2026-01-10_Cotacao_Saude_SulAmerica.pdf'] },
+      { id: 'paulo', nome: 'Paulo Andrade', tipo: 'Pessoa', tel: '(11) 90000-0007', mail: 'paulo@exemplo.com',
+        ct: [['Viagem', 'Europa · 12 a 26/01/2027 · 2 viajantes', 'Allianz', '26/01/2027', 38], ['Vida', 'Capital segurado exemplo · beneficiário: cônjuge', 'Zurich', '19/04/2027', 121]],
+        docs: ['2026-12-18_Apolice_Viagem_Allianz.pdf', '2026-04-19_Apolice_Vida_Zurich.pdf'] },
+      { id: 'empresa', nome: 'Empresa Exemplo Ltda', tipo: 'Empresa', tel: '(11) 4000-0003', mail: 'contato@empresaexemplo.com',
+        ct: [['Convênios médicos e saúde', 'Plano empresarial · 24 vidas', 'SulAmérica', '28/01/2027', 40]],
+        ben: [['Funcionário exemplo 1', 'Titular', '02/02/2025', 'Ativo'], ['Funcionário exemplo 2', 'Titular', '02/02/2025', 'Ativo'], ['Dependente exemplo 1', 'Dependente', '14/05/2025', 'Ativo'], ['Funcionário exemplo 3', 'Titular', '10/09/2026', 'Ativo']], benTotal: 24,
+        docs: ['2026-01-28_Proposta_SaudeEmpresarial_SulAmerica.pdf', '2026-01-20_Cotacao_SaudeEmpresarial_SulAmerica.pdf'] },
+      { id: 'ana', nome: 'Ana Costa', tipo: 'Pessoa', tel: '(11) 90000-0004', mail: 'ana@exemplo.com',
+        ct: [['Automóvel', 'Placa XYZ4E56 · Moto CG 160 2022 · Proteção veicular', 'Azul Seguros', '02/02/2027', 45], ['Residencial', 'Apartamento · Jundiaí', 'HDI', '20/03/2027', 91]],
+        docs: ['2026-02-02_Apolice_Moto_AzulSeguros.pdf', '2026-03-20_Apolice_Residencial_HDI.pdf'] },
+      { id: 'carlos', nome: 'Carlos Souza', tipo: 'Pessoa', tel: '(11) 90000-0005', mail: 'carlos@exemplo.com',
+        ct: [['Celular', 'Marca e modelo exemplo · IMEI final 4821', 'Tokio Marine', '10/02/2027', 53], ['Automóvel', 'Placa DEF2G34 · Compass 2021 · Compreensiva', 'HDI', '20/05/2027', 152]],
+        docs: ['2026-02-10_Apolice_Celular_TokioMarine.pdf', '2026-05-20_Apolice_Automovel_HDI.pdf'] },
+      { id: 'condominio', nome: 'Condomínio Residencial Exemplo', tipo: 'Empresa', tel: '(11) 4000-0008', mail: 'sindico@exemplo.com',
+        ct: [['Condomínios', 'Áreas comuns · 48 unidades', 'Mitsui Sumitomo', '12/03/2027', 83]],
+        docs: ['2026-03-12_Apolice_Condominio_MitsuiSumitomo.pdf'] },
+      { id: 'padaria', nome: 'Padaria Exemplo ME', tipo: 'Empresa', tel: '(11) 4000-0006', mail: 'padaria@exemplo.com',
+        ct: [['Empresarial', 'Estabelecimento comercial · Incêndio e roubo', 'Bradesco Seguros', '12/08/2027', 236]],
+        docs: ['2026-08-12_Apolice_Empresarial_BradescoSeguros.pdf'] }
+    ];
+    const mk = (c) => c.ct.map((x) => ({ cid: c.id, nome: c.nome, prod: x[0], det: x[1], seg: x[2], vence: x[3], dias: x[4] }));
+    const live = CL.filter((c) => !s.trash.includes(c.id));
+    const all = [].concat(...live.map(mk)).sort((a, b) => a.dias - b.dias);
+    const openC = (id) => () => this.setState({ screen: 'ficha', clientId: id, delAsk: false });
+    const prox = all.filter((x) => x.dias <= 60);
+    const proximos = prox.map((x) => ({ ...x, badge: badge(tone(x.dias)), sit: sit(x.dias), open: openC(x.cid) }));
+    const q = (s.query || '').trim().toLowerCase();
+    const cliDefs = ['Todos', 'Pessoa', 'Empresa', 'Vence em 30 dias'];
+    const filtered = live.filter((c) => !q || c.nome.toLowerCase().includes(q) || c.ct.some((x) => x[1].toLowerCase().includes(q)))
+      .filter((c) => s.cliF === 'Todos' || (s.cliF === 'Vence em 30 dias' ? c.ct.some((x) => x[4] <= 30) : c.tipo === s.cliF))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const cliChips = cliDefs.map((l) => ({ label: l, go: () => this.setState({ cliF: l }), style: chip(s.cliF === l) }));
+    const clientesLista = filtered.map((c) => ({ nome: c.nome, tipo: c.tipo, qtd: c.ct.length, prox: c.ct.slice().sort((a, b) => a[4] - b[4])[0][3], open: openC(c.id) }));
+    const cur = CL.find((c) => c.id === s.clientId) || CL[0];
+    const f = {
+      nome: cur.nome, tipo: cur.tipo, tel: cur.tel, mail: cur.mail, pasta: 'Rassan/Clientes/' + cur.nome + '/',
+      ct: cur.ct.map((x) => ({ prod: x[0], det: x[1], seg: x[2], vence: x[3], badge: badge(tone(x[4])), sit: sit(x[4]) })),
+      hasCot: !!cur.cot, cot: cur.cot || '', hasBen: !!cur.ben, benTotal: cur.benTotal || 0,
+      ben: (cur.ben || []).map((b) => ({ nome: b[0], tipo: b[1], entrada: b[2], sit: b[3] })),
+      docs: cur.docs.map((d) => ({ nome: d })),
+      delLabel: s.delAsk ? 'Confirmar: mover para a Lixeira' : 'Mover para a Lixeira',
+      delStyle: s.delAsk ? 'background:#A4261C;color:#fff;border:1px solid #A4261C;border-radius:10px;height:46px;padding:0 20px;font-size:15px;font-weight:600' : 'background:#fff;color:#A4261C;border:1px solid #A4261C;border-radius:10px;height:46px;padding:0 20px;font-size:15px;font-weight:600',
+      delClick: () => (s.delAsk ? this.setState({ trash: s.trash.concat(cur.id), delAsk: false, screen: 'clientes' }) : this.setState({ delAsk: true }))
+    };
+    const stages = ['Nova', 'Enviada', 'Aguardando', 'Fechada', 'Perdida'];
+    const setStage = (id, st) => () => this.setState({ cot: s.cot.map((c) => (c.id === id ? { ...c, stage: st } : c)) });
+    const colunas = stages.map((nome, i) => {
+      const cs = s.cot.filter((c) => c.stage === i);
+      return { nome, qtd: cs.length, cards: cs.map((c) => {
+        let la = '', fa = null, lb = '', fb = null;
+        if (i === 0) { la = 'Marcar como enviada'; fa = setStage(c.id, 1); }
+        if (i === 1) { la = 'Aguardando retorno'; fa = setStage(c.id, 2); }
+        if (i === 2) { la = 'Fechou'; fa = setStage(c.id, 3); lb = 'Perdeu'; fb = setStage(c.id, 4); }
+        return { cli: c.cli, prod: c.prod, ret: c.ret, orig: c.orig, hasA: i <= 2, la, fa, hasB: i === 2, lb, fb };
+      }) };
+    });
+    const nRet = s.cot.filter((c) => c.stage <= 2).length;
+    const optBtn = (on, color) => 'background:' + (on ? T[color][1] : '#fff') + ';color:' + (on ? '#fff' : '#1B2733') + ';border:1px solid ' + (on ? T[color][1] : '#CFC7BB') + ';border-radius:8px;height:42px;padding:0 16px;font-size:14px;font-weight:600';
+    const opts = [['Em negociação', 'warn'], ['Aguardando cliente', 'info'], ['Renovado', 'ok'], ['Não renovou', 'late']];
+    const rank = { 'Sem contato': 0, 'Aguardando cliente': 1, 'Em negociação': 2, 'Renovado': 3, 'Não renovou': 4 };
+    const stOf = (x) => s.ren[x.cid + x.prod] || 'Sem contato';
+    const eff = (x) => (s.hold && s.hold.key === x.cid + x.prod ? s.hold.old : stOf(x));
+    const doneSel = s.renSit === 'Renovado' || s.renSit === 'Não renovou';
+    let rl = prox.filter((x) => (s.renProd === 'Todos' || x.prod === s.renProd) && (s.renSit === 'Todas' || eff(x) === s.renSit));
+    const cmp = s.renSort === 'nome' ? (a, b) => a.nome.localeCompare(b.nome, 'pt-BR') : s.renSort === 'venc' ? (a, b) => a.dias - b.dias : (a, b) => (rank[eff(a)] - rank[eff(b)]) || (a.dias - b.dias);
+    rl.sort(cmp);
+    const isDone = (x) => rank[eff(x)] >= 3;
+    const doneN = rl.filter(isDone).length;
+    const renHasDone = s.renSort === 'urg' && !doneSel && doneN > 0;
+    if (renHasDone && !s.showDone) rl = rl.filter((x) => !isDone(x));
+    const renRows = rl.map((x) => {
+      const key = x.cid + x.prod;
+      const cur2 = s.ren[key];
+      const hit = opts.find((o) => o[0] === cur2);
+      return { ...x, estado: cur2 || 'Sem contato', badge: badge(hit ? hit[1] : 'mute'), cardStyle: s.hold && s.hold.key === key ? cardHold : cardBase,
+        opts: opts.map((o) => ({ label: o[0], pick: () => { const old = stOf(x); this.setState({ ren: { ...s.ren, [key]: o[0] } }); holdThen(key, old); }, style: optBtn(cur2 === o[0], o[1]) })) };
+    });
+    const renSitChips = ['Todas', 'Sem contato', 'Aguardando cliente', 'Em negociação', 'Renovado', 'Não renovou'].map((l) => ({ label: l === 'Todas' ? 'Todas (' + prox.length + ')' : l + ' (' + prox.filter((x) => stOf(x) === l).length + ')', go: () => this.setState({ renSit: l }), style: chip(s.renSit === l) }));
+    const renProdChips = ['Todos'].concat([...new Set(prox.map((x) => x.prod))]).map((l) => ({ label: l, go: () => this.setState({ renProd: l }), style: chip(s.renProd === l) }));
+    const renSortChips = [['urg', 'Urgência'], ['venc', 'Vencimento'], ['nome', 'Nome (A a Z)']].map((o) => ({ label: o[1], go: () => this.setState({ renSort: o[0] }), style: chip(s.renSort === o[0]) }));
+    const sopts = [['Aberto', 'info'], ['Em análise', 'warn'], ['Pago', 'ok'], ['Negado ou encerrado', 'mute']];
+    const sinBase = [['Maria Silva', 'Automóvel', 'Colisão', '05/12/2026', 1], ['Carlos Souza', 'Celular', 'Roubo', '10/12/2026', 0], ['Padaria Exemplo ME', 'Empresarial', 'Incêndio parcial', '20/11/2026', 2]];
+    const sinSt = (i) => (s.sin[i] !== undefined ? s.sin[i] : sinBase[i][4]);
+    const sinEff = (i) => (s.hold && s.hold.key === 'sin' + i ? s.hold.old : sinSt(i));
+    const sinRows = sinBase.map((r, i) => i).sort((a, b) => (sinEff(a) >= 2 ? 1 : 0) - (sinEff(b) >= 2 ? 1 : 0) || sinEff(a) - sinEff(b)).map((i) => {
+      const r = sinBase[i];
+      const st = sinSt(i);
+      return { nome: r[0], prod: r[1], tipo: r[2], data: r[3], estado: sopts[st][0], badge: badge(sopts[st][1]), cardStyle: s.hold && s.hold.key === 'sin' + i ? cardHold : cardBase,
+        opts: sopts.map((o, j) => ({ label: o[0], pick: () => { this.setState({ sin: { ...s.sin, [i]: j } }); holdThen('sin' + i, st); }, style: optBtn(st === j, o[1]) })) };
+    });
+    const lixoRows = [{ id: 'ex1', nome: 'Pedro Lima', tipo: 'Pessoa', data: '10/12/2026', sai: '10/03/2027' }]
+      .filter((x) => !s.restored[x.id])
+      .concat(s.trash.map((id) => { const c = CL.find((k) => k.id === id); return { id, nome: c.nome, tipo: c.tipo, data: '20/12/2026', sai: '20/03/2027' }; }))
+      .map((x) => ({ ...x, restore: () => (x.id === 'ex1' ? this.setState({ restored: { ...s.restored, ex1: true } }) : this.setState({ trash: s.trash.filter((t) => t !== x.id) })) }));
+    const nSin = sinBase.filter((r, i) => sinSt(i) <= 1).length;
+    const canc = [['Roberto Dias', 'Automóvel', 'Cancelado', '12/11/2026', 'Preço'], ['Paula Rocha', 'Convênios médicos e saúde', 'Cancelado', '03/10/2026', 'Mudou de cidade'], ['Mercado Exemplo', 'Empresarial', 'Cancelado', '20/09/2026', 'Fechou o negócio']]
+      .concat(prox.filter((x) => s.ren[x.cid + x.prod] === 'Não renovou').map((x) => [x.nome, x.prod, 'Não renovou', x.vence, 'Informar motivo']));
+    const cancels = canc.map((c, i) => {
+      const on = !!s.reat[i];
+      return { nome: c[0], prod: c[1], tipo: c[2], badge: badge(c[2] === 'Cancelado' ? 'late' : 'warn'), data: c[3], motivo: on ? 'Reativado' : c[4], label: on ? 'Desfazer' : 'Reativar',
+        toggle: () => this.setState({ reat: { ...s.reat, [i]: !on } }),
+        style: 'background:#fff;color:#004182;border:1px solid #004182;border-radius:8px;height:40px;padding:0 16px;font-size:14px;font-weight:600' };
+    });
+    const navDef = [['inicio', 'Início', 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z'],
+      ['clientes', 'Clientes', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'],
+      ['cotacoes', 'Cotações', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8'],
+      ['renovacoes', 'Renovações', 'M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5'],
+      ['sinistros', 'Sinistros', 'M12 2l9 4v6c0 5-3.5 8.5-9 10-5.5-1.500-9-5-9-10V6zM12 8v5M12 16.500v.01'],
+      ['cancelamentos', 'Cancelamentos', 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM15 9l-6 6M9 9l6 6'],
+      ['lixeira', 'Lixeira', 'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6'],
+      ['config', 'Configurações', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z']];
+    const cur3 = s.screen === 'ficha' ? 'clientes' : s.screen;
+    const nav = navDef.map((n) => ({ label: n[1], icon: n[2], go: go(n[0]),
+      style: 'display:flex;align-items:center;gap:12px;height:48px;padding:0 14px;border:0;border-radius:10px;font-size:16px;font-weight:600;text-align:left;color:#fff;background:' + (cur3 === n[0] ? 'rgba(255,255,255,0.16)' : 'transparent') + ';box-shadow:' + (cur3 === n[0] ? 'inset 4px 0 0 #A88E71' : 'none') }));
+    return {
+      nav, proximos, clientesLista, f, colunas, nRet, renRows, cancels, sinRows, nSin, isSinistros: s.screen === 'sinistros',
+      cliChips, renSitChips, renProdChips, renSortChips, renHasDone, renEmpty: renRows.length === 0,
+      renDoneLabel: s.showDone ? 'Ocultar concluídos' : 'Ver concluídos (' + doneN + ')', toggleDone: () => this.setState({ showDone: !s.showDone }),
+      isLixeira: s.screen === 'lixeira', lixoRows, lixoVazia: lixoRows.length === 0,
+      n30: prox.filter((x) => x.dias <= 30).length, n60: prox.filter((x) => x.dias > 30).length,
+      isInicio: s.screen === 'inicio', isClientes: s.screen === 'clientes', isFicha: s.screen === 'ficha',
+      isCotacoes: s.screen === 'cotacoes', isRenovacoes: s.screen === 'renovacoes', isCancel: s.screen === 'cancelamentos', isConfig: s.screen === 'config',
+      clientesTexto: filtered.length + (filtered.length === 1 ? ' cliente' : ' clientes') + (q ? ' encontrado(s) para a busca' : ' cadastrados'),
+      semResultado: filtered.length === 0, query: s.query,
+      onQuery: (e) => this.setState({ query: e.target.value, screen: 'clientes' }),
+      goClientes: go('clientes'),
+      backupLate: !s.backupOk,
+      backupTexto: 'Último backup no computador: hoje, 19/12/2026 às 12:30, conferido.',
+      backupExt: s.backupOk ? 'HD externo: copiado hoje, 19/12/2026. Tudo em dia.' : 'HD externo: última cópia em 11/12/2026, há 8 dias. Conecte o disco e faça o backup.',
+      doBackup: () => this.setState({ backupOk: true })
+    };
+  }
+}
+</script>
+</body>
+</html>
