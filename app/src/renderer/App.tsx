@@ -1,9 +1,58 @@
-import logo from './assets/logo-colorida.png'
+import { useEffect, useState } from 'react'
+import logo from './assets/logo-branca.png'
+import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
+import { Login } from './telas/Login'
+import { PrimeiroAcesso } from './telas/PrimeiroAcesso'
+
+type Fase = 'carregando' | 'primeiro_acesso' | 'bloqueado' | 'aberto'
+
+function Shell() {
+  const [atual, setAtual] = useState<ItemMenu>('inicio')
+  const titulo = ITENS_MENU.find((i) => i.id === atual)!.rotulo
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', minHeight: '100%', background: '#F6F4F0' }}>
+      <aside
+        style={{
+          flex: '0 0 248px',
+          background: '#004182',
+          color: '#fff',
+          boxSizing: 'border-box',
+          padding: '28px 16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 28
+        }}
+      >
+        <img src={logo} alt="Rassan Corretora de Seguros" style={{ width: 200, height: 'auto', margin: '0 8px' }} />
+        <div style={{ height: 2, width: 56, background: '#A88E71', margin: '0 8px' }} />
+        <Menu atual={atual} aoSelecionar={setAtual} />
+        <div style={{ marginTop: 'auto', padding: '0 8px', fontSize: 13, lineHeight: 1.5, color: '#C9D6E6' }}>
+          Funciona sem internet.
+          <br />
+          Dados guardados só neste computador.
+        </div>
+      </aside>
+      <main style={{ flex: '999 1 560px', minWidth: 0, padding: 32 }}>
+        <h1 style={{ margin: 0, fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', color: '#004182' }}>{titulo}</h1>
+        <p style={{ color: '#5B6672' }}>Em construção</p>
+      </main>
+    </div>
+  )
+}
 
 export function App() {
-  return (
-    <main style={{ display: 'grid', placeItems: 'center', height: '100%' }}>
-      <img src={logo} alt="Rassan Seguros" style={{ maxWidth: 240 }} />
-    </main>
-  )
+  const [fase, setFase] = useState<Fase>('carregando')
+
+  useEffect(() => {
+    let ativo = true
+    window.api.estadoInicial().then((e) => ativo && setFase(e))
+    return () => {
+      ativo = false
+    }
+  }, [])
+
+  if (fase === 'carregando') return null
+  if (fase === 'primeiro_acesso') return <PrimeiroAcesso aoConcluir={() => setFase('aberto')} />
+  if (fase === 'bloqueado') return <Login aoEntrar={() => setFase('aberto')} />
+  return <Shell />
 }

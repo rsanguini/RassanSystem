@@ -1,0 +1,192 @@
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeSync
+} from 'node:fs'
+import { join } from 'node:path'
+import type {
+  ResultadoEntrada,
+  ResultadoEntradaCodigo,
+  ResultadoTrocaSenha
+} from '@/shared/api'
+import { SENHA_MINIMA } from '@/shared/api'
+import { abrirBanco, BancoIlegivel, migrar, type Db } from './banco'
+import {
+  abrirComCodigo,
+  abrirComSenha,
+  ArquivoChavesInvalido,
+  CodigoIncorreto,
+  criarChaves,
+  SenhaIncorreta,
+  trocarSenha as reembrulharSenha,
+  type ArquivoChaves
+} from './cripto'
+import { NOME_BANCO, NOME_CHAVES } from './config'
+
+function lerChaves(caminho: string): ArquivoChaves {
+  let bruto: string
+  try {
+    bruto = readFileSync(caminho, 'utf8')
+  } catch {
+    throw new ArquivoChavesInvalido()
+  }
+  try {
+    return JSON.parse(bruto) as ArquivoChaves
+  } catch {
+    throw new ArquivoChavesInvalido()
+  }
+}
+
+/** Grava em arquivo temporário, força para o disco e renomeia: o arquivo antigo nunca fica pela metade. */
+function gravarAtomico(caminho: string, conteudo: string): void {
+  const temp = `${caminho}.tmp`
+  const fd = openSync(temp, 'w')
+  try {
+    writeSync(fd, conteudo)
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+  renameSync(temp, caminho)
+}
+
+function senhaValida(senha: string): boolean {
+  return typeof senha === 'string' && senha.length >= SENHA_MINIMA
+}
+
+/**
+ * Fluxo de acesso (primeira abertura, login, recuperação). Não depende do Electron:
+ * `raizDados` é a pasta do banco e das chaves. O Db aberto fica aqui, no processo main.
+ */
+export function criarServicoAcesso(raizDados: string) {
+  const caminhoChaves = join(raizDados, NOME_CHAVES)
+  const caminhoBanco = join(raizDados, NOME_BANCO)
+  let db: Db | null = null
+
+  function fechar(): void {
+    try {
+      db?.close()
+    } catch {
+      // já fechado
+    }
+    db = null
+  }
+
+  /** Abre (nunca cria) o banco existente. */
+  function abrirExistente(chave: Buffer): 'ok' | 'banco_ilegivel' {
+    fechar()
+    let aberto: Db | undefined
+    try {
+      aberto = abrirBanco(caminhoBanco, chave)
+      migrar(aberto)
+      db = aberto
+      return 'ok'
+    } catch {
+      try {
+        aberto?.close()
+      } catch {
+        // ignora
+      }
+      return 'banco_ilegivel'
+    }
+  }
+
+  async function estadoInicial(): Promise<'primeiro_acesso' | 'bloqueado'> {
+    return !existsSync(caminhoChaves) && !existsSync(caminhoBanco) ? 'primeiro_acesso' : 'bloqueado'
+  }
+
+  async function criarAcesso(senha: string): Promise<{ codigoRecuperacao: string }> {
+    if (!senhaValida(senha)) throw new Error(`A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`)
+    if (existsSync(caminhoChaves) || existsSync(caminhoBanco)) {
+      throw new Error('Já existem dados neste computador; não é possível criar um acesso novo por cima.')
+    }
+    mkdirSync(raizDados, { recursive: true })
+    const { chaveMestra, arquivo, codigoRecuperacao } = criarChaves(senha)
+    try {
+      gravarAtomico(caminhoChaves, JSON.stringify(arquivo, null, 2))
+      const novo = abrirBanco(caminhoBanco, chaveMestra, { criar: true })
+      try {
+        migrar(novo)
+      } catch (erro) {
+        novo.close()
+        throw erro
+      }
+      fechar()
+      db = novo
+    } catch (erro) {
+      // Nada de real existe ainda: desfaz o que foi criado para não deixar meio acesso.
+      fechar()
+      for (const c of [caminhoChaves, `${caminhoChaves}.tmp`, caminhoBanco]) rmSync(c, { force: true })
+      throw erro
+    }
+    return { codigoRecuperacao }
+  }
+
+  async function entrar(senha: string): Promise<ResultadoEntrada> {
+    let chave: Buffer
+    try {
+      chave = abrirComSenha(lerChaves(caminhoChaves), senha)
+    } catch (erro) {
+      if (erro instanceof SenhaIncorreta) return { ok: false, motivo: 'senha_incorreta' }
+      if (erro instanceof ArquivoChavesInvalido) return { ok: false, motivo: 'chaves_invalidas' }
+      throw erro
+    }
+    const r = abrirExistente(chave)
+    return r === 'ok' ? { ok: true } : { ok: false, motivo: 'banco_ilegivel' }
+  }
+
+  async function entrarComCodigo(codigo: string, novaSenha: string): Promise<ResultadoEntradaCodigo> {
+    if (!senhaValida(novaSenha)) return { ok: false, motivo: 'senha_curta' }
+    let arquivo: ArquivoChaves
+    let chave: Buffer
+    try {
+      arquivo = lerChaves(caminhoChaves)
+      chave = abrirComCodigo(arquivo, codigo)
+    } catch (erro) {
+      if (erro instanceof CodigoIncorreto) return { ok: false, motivo: 'codigo_incorreto' }
+      if (erro instanceof ArquivoChavesInvalido) return { ok: false, motivo: 'chaves_invalidas' }
+      throw erro
+    }
+    // Só troca a senha depois de confirmar que o banco abre com esta chave.
+    if (abrirExistente(chave) !== 'ok') return { ok: false, motivo: 'banco_ilegivel' }
+    gravarAtomico(caminhoChaves, JSON.stringify(reembrulharSenha(arquivo, chave, novaSenha), null, 2))
+    return { ok: true }
+  }
+
+  async function trocarSenha(atual: string, nova: string): Promise<ResultadoTrocaSenha> {
+    if (!senhaValida(nova)) return { ok: false, motivo: 'senha_curta' }
+    try {
+      const arquivo = lerChaves(caminhoChaves)
+      const chave = abrirComSenha(arquivo, atual)
+      gravarAtomico(caminhoChaves, JSON.stringify(reembrulharSenha(arquivo, chave, nova), null, 2))
+      return { ok: true }
+    } catch (erro) {
+      if (erro instanceof SenhaIncorreta) return { ok: false, motivo: 'senha_incorreta' }
+      if (erro instanceof ArquivoChavesInvalido) return { ok: false, motivo: 'chaves_invalidas' }
+      throw erro
+    }
+  }
+
+  return {
+    estadoInicial,
+    criarAcesso,
+    entrar,
+    entrarComCodigo,
+    trocarSenha,
+    fechar,
+    aberto: () => db !== null,
+    /** Para as próximas tarefas (repositórios) no processo main. */
+    obterDb: (): Db => {
+      if (!db) throw new Error('O banco está fechado.')
+      return db
+    }
+  }
+}
+
+export type ServicoAcesso = ReturnType<typeof criarServicoAcesso>
