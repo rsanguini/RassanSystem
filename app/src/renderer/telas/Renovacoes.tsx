@@ -84,6 +84,11 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
   async function marcar(it: ItemRenovacao, nova: SituacaoRenovacao) {
     if (it.situacao === nova) return
     setErro('')
+    // "Renovado" só abre a nova vigência: renovar() marca renovado junto com ela; cancelar não muda nada
+    if (nova === 'renovado') {
+      setVigencia(it)
+      return
+    }
     try {
       await window.api.marcarRenovacao(it.contratoId, nova)
     } catch {
@@ -95,7 +100,6 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
     setSegura({ id: it.contratoId, antiga })
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setSegura(null), MS_DESTAQUE)
-    if (nova === 'renovado') setVigencia({ ...it, situacao: nova })
   }
 
   const { visiveis, concluidos, produtosPresentes } = useMemo(() => {

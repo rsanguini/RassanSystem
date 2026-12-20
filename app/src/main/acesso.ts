@@ -31,11 +31,15 @@ import { NOME_BANCO, NOME_CHAVES } from './config'
 import { esvaziarVencidos } from './repos/lixeira'
 import { hojeISO } from '@/shared/data'
 
+/** chaves.json não existe (diferente de existir e estar estragado). */
+class ChavesAusentes extends Error {}
+
 function lerChaves(caminho: string): ArquivoChaves {
   let bruto: string
   try {
     bruto = readFileSync(caminho, 'utf8')
-  } catch {
+  } catch (erro) {
+    if ((erro as { code?: unknown })?.code === 'ENOENT') throw new ChavesAusentes()
     throw new ArquivoChavesInvalido()
   }
   try {
@@ -148,6 +152,7 @@ export function criarServicoAcesso(raizDados: string) {
       chave = abrirComSenha(lerChaves(caminhoChaves), senha)
     } catch (erro) {
       if (erro instanceof SenhaIncorreta) return { ok: false, motivo: 'senha_incorreta' }
+      if (erro instanceof ChavesAusentes) return { ok: false, motivo: 'chaves_ausentes' }
       if (erro instanceof ArquivoChavesInvalido) return { ok: false, motivo: 'chaves_invalidas' }
       throw erro
     }
@@ -164,6 +169,7 @@ export function criarServicoAcesso(raizDados: string) {
       chave = abrirComCodigo(arquivo, codigo)
     } catch (erro) {
       if (erro instanceof CodigoIncorreto) return { ok: false, motivo: 'codigo_incorreto' }
+      if (erro instanceof ChavesAusentes) return { ok: false, motivo: 'chaves_ausentes' }
       if (erro instanceof ArquivoChavesInvalido) return { ok: false, motivo: 'chaves_invalidas' }
       throw erro
     }
@@ -182,6 +188,7 @@ export function criarServicoAcesso(raizDados: string) {
       return { ok: true }
     } catch (erro) {
       if (erro instanceof SenhaIncorreta) return { ok: false, motivo: 'senha_incorreta' }
+      if (erro instanceof ChavesAusentes) return { ok: false, motivo: 'chaves_ausentes' }
       if (erro instanceof ArquivoChavesInvalido) return { ok: false, motivo: 'chaves_invalidas' }
       throw erro
     }

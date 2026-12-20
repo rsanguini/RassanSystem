@@ -907,3 +907,108 @@ describe('restaurar: chaves', () => {
     expect(readFileSync(join(r.pastaAntes, NOME_CHAVES), 'utf8')).toBe('{ estragado')
   })
 })
+
+// ---------- revisão final ----------
+describe('restaurar num computador novo (sem a pasta Dados)', () => {
+  it('cria a pasta Dados, restaura o banco e as chaves do conjunto', async () => {
+    novoCliente('Ana')
+    await executarBackup(op({ agora: '2026-12-19T12:30' }))
+    db.close()
+    const original = readFileSync(join(dados, NOME_CHAVES), 'utf8')
+    rmSync(dados, { recursive: true })
+    await restaurar({
+      copia: join(backups, 'rassan-2026-12-19-1230.db'), chavesDaCopia: join(backups, 'chaves-2026-12-19-1230.json'),
+      raizDados: dados, pastaBackups: backups, chaveMestra: chave, agora: '2026-12-20T15:05'
+    })
+    expect(readFileSync(join(dados, NOME_CHAVES), 'utf8')).toBe(original)
+    const r = abrirBanco(join(dados, NOME_BANCO), chave)
+    expect(nomesClientes(r)).toEqual(['Ana'])
+    r.close()
+  })
+})
+
+describe('espelharPdfs: versão anterior guardada', () => {
+  const origem = () => join(raiz, 'Clientes')
+  const destino = () => join(raiz, 'Espelho')
+
+  it('arquivo mudado: a cópia antiga do espelho vira <nome>.anterior-AAAA-MM-DD-HHMM.pdf, nada é apagado', async () => {
+    mkdirSync(join(origem(), 'Ana'), { recursive: true })
+    writeFileSync(join(origem(), 'Ana', 'apolice.pdf'), '%PDF-v1')
+    await espelharPdfs(origem(), destino())
+    writeFileSync(join(origem(), 'Ana', 'apolice.pdf'), '%PDF-v2 maior')
+    const r = await espelharPdfs(origem(), destino(), {}, () => '2026-12-20T15:05')
+    expect(r).toMatchObject({ copiados: 1, falhas: 0 })
+    expect(readFileSync(join(destino(), 'Ana', 'apolice.pdf'), 'utf8')).toBe('%PDF-v2 maior')
+    expect(readFileSync(join(destino(), 'Ana', 'apolice.anterior-2026-12-20-1505.pdf'), 'utf8')).toBe('%PDF-v1')
+    // as versões anteriores nunca são espelhadas de volta nem copiadas de novo
+    const r2 = await espelharPdfs(origem(), destino(), {}, () => '2026-12-20T15:06')
+    expect(r2.copiados).toBe(0)
+    expect(readdirSync(join(destino(), 'Ana')).sort()).toEqual(['apolice.anterior-2026-12-20-1505.pdf', 'apolice.pdf'])
+  })
+
+  it('duas mudanças no mesmo minuto: não sobrescreve a versão anterior já guardada', async () => {
+    mkdirSync(join(origem(), 'Ana'), { recursive: true })
+    writeFileSync(join(origem(), 'Ana', 'a.pdf'), '%PDF-1')
+    await espelharPdfs(origem(), destino())
+    writeFileSync(join(origem(), 'Ana', 'a.pdf'), '%PDF-22')
+    await espelharPdfs(origem(), destino(), {}, () => '2026-12-20T15:05')
+    writeFileSync(join(origem(), 'Ana', 'a.pdf'), '%PDF-333')
+    await espelharPdfs(origem(), destino(), {}, () => '2026-12-20T15:05')
+    const nomes = readdirSync(join(destino(), 'Ana')).sort()
+    expect(nomes).toEqual(['a.anterior-2026-12-20-1505-2.pdf', 'a.anterior-2026-12-20-1505.pdf', 'a.pdf'])
+    expect(readFileSync(join(destino(), 'Ana', 'a.anterior-2026-12-20-1505.pdf'), 'utf8')).toBe('%PDF-1')
+    expect(readFileSync(join(destino(), 'Ana', 'a.anterior-2026-12-20-1505-2.pdf'), 'utf8')).toBe('%PDF-22')
+    expect(readFileSync(join(destino(), 'Ana', 'a.pdf'), 'utf8')).toBe('%PDF-333')
+  })
+
+  it('falha ao copiar o novo: a versão antiga continua no nome original', async () => {
+    mkdirSync(join(origem(), 'Ana'), { recursive: true })
+    writeFileSync(join(origem(), 'Ana', 'a.pdf'), '%PDF-1')
+    await espelharPdfs(origem(), destino())
+    writeFileSync(join(origem(), 'Ana', 'a.pdf'), '%PDF-22')
+    const r = await espelharPdfs(origem(), destino(), { copiarArquivo: async () => { throw new Error('EIO') } }, () => '2026-12-20T15:05')
+    expect(r.falhas).toBe(1)
+    expect(readdirSync(join(destino(), 'Ana'))).toEqual(['a.pdf'])
+    expect(readFileSync(join(destino(), 'Ana', 'a.pdf'), 'utf8')).toBe('%PDF-1')
+  })
+
+  it('arquivos .anterior-… na origem não atrapalham e a poda do backup não os toca', async () => {
+    mkdirSync(join(backups, 'Clientes', 'Ana'), { recursive: true })
+    writeFileSync(join(backups, 'Clientes', 'Ana', 'a.anterior-2026-01-01-0000.pdf'), 'velho')
+    await executarBackup(op())
+    await executarBackup(op({ agora: '2027-06-01T12:30' }))
+    expect(readFileSync(join(backups, 'Clientes', 'Ana', 'a.anterior-2026-01-01-0000.pdf'), 'utf8')).toBe('velho')
+  })
+})
+
+describe('saída com backup: aviso visível (S3)', () => {
+  it('aoComecar é chamado uma vez quando o backup começa, antes de terminar; não quando ninguém entrou', async () => {
+    const r = new RelogioFalso('2026-12-20T18:00')
+    const eventos: string[] = []
+    let soltar!: () => void
+    const aoSair = criarSaidaComBackup({
+      backup: () => new Promise<void>((res) => { eventos.push('backup'); soltar = res }),
+      sair: () => eventos.push('sair'), deveFazer: () => true, relogio: r, limiteMs: 60_000,
+      aoComecar: () => eventos.push('aviso'), aoTerminar: (d) => eventos.push(`fim:${d}`)
+    })
+    aoSair({ preventDefault: () => {} })
+    aoSair({ preventDefault: () => {} })
+    expect(eventos).toEqual(['aviso', 'backup'])
+    soltar()
+    await esperarMicro()
+    expect(eventos).toEqual(['aviso', 'backup', 'fim:concluido', 'sair'])
+    const nada = vi.fn()
+    criarSaidaComBackup({ backup: vi.fn(), sair: vi.fn(), deveFazer: () => false, relogio: r, limiteMs: 60_000, aoComecar: nada })({ preventDefault: () => {} })
+    expect(nada).not.toHaveBeenCalled()
+  })
+
+  it('aoComecar que lança não impede o backup nem a saída', async () => {
+    const r = new RelogioFalso('2026-12-20T18:00')
+    const backup = vi.fn().mockResolvedValue(undefined)
+    const sair = vi.fn()
+    criarSaidaComBackup({ backup, sair, deveFazer: () => true, relogio: r, limiteMs: 60_000, aoComecar: () => { throw new Error('x') } })({ preventDefault: () => {} })
+    await esperarMicro()
+    expect(backup).toHaveBeenCalledTimes(1)
+    expect(sair).toHaveBeenCalledTimes(1)
+  })
+})

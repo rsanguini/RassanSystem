@@ -109,6 +109,19 @@ describe('acesso', () => {
     expect(await novo().estadoInicial()).toBe('bloqueado')
   })
 
+  it('chaves.json faltando com o banco presente: chaves_ausentes (diferente de corrompido), nada é criado', async () => {
+    const a = novo()
+    await a.criarAcesso('senha-bem-forte')
+    a.fechar()
+    unlinkSync(join(raiz, 'chaves.json'))
+    const b = novo()
+    expect(await b.entrar('senha-bem-forte')).toEqual({ ok: false, motivo: 'chaves_ausentes' })
+    expect(await b.entrarComCodigo('AAAAA-AAAAA-AAAAA-AAAAA-AAAAA', 'senha-nova-123')).toEqual({ ok: false, motivo: 'chaves_ausentes' })
+    expect(await b.trocarSenha('senha-bem-forte', 'senha-nova-123')).toEqual({ ok: false, motivo: 'chaves_ausentes' })
+    expect(existsSync(join(raiz, 'chaves.json'))).toBe(false)
+    expect(b.aberto()).toBe(false)
+  })
+
   it('código de recuperação define nova senha; a antiga deixa de valer', async () => {
     const a = novo()
     const { codigoRecuperacao } = await a.criarAcesso('senha-bem-forte')

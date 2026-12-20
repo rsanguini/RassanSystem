@@ -336,3 +336,30 @@ describe('Confirmar (acessibilidade)', () => {
     expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus()
   })
 })
+
+// ---------- revisão final: S4 ----------
+import { lerPremio } from '@/renderer/componentes/FormContrato'
+
+describe('lerPremio (formato brasileiro)', () => {
+  it.each([
+    ['1.500', 1500], ['1.500,50', 1500.5], ['1500,5', 1500.5], ['1500', 1500], ['R$ 1.234,56', 1234.56], ['0,99', 0.99], ['', undefined]
+  ])('"%s" → %s', (texto, esperado) => {
+    expect(lerPremio(texto)).toBe(esperado)
+  })
+
+  it.each(['1,234.56', '0x10', '1e3', '1.234,567', '12,3,4', 'Infinity', '1 500', '+5', '-5', '.5'])('"%s" é recusado (NaN)', (texto) => {
+    expect(lerPremio(texto)).toBeNaN()
+  })
+
+  it.each(['1,234.56', '0x10', '1e3'])('formulário recusa "%s" com mensagem', async (texto) => {
+    const u = userEvent.setup()
+    const a = instalar()
+    render(<FormContrato clienteId={7} aoSalvar={vi.fn()} aoCancelar={vi.fn()} />)
+    await u.type(screen.getByLabelText('Seguradora ou operadora'), 'Porto')
+    await u.type(screen.getByLabelText('Fim da vigência'), '2027-06-01')
+    await u.type(screen.getByLabelText('Prêmio (R$)'), texto)
+    await u.click(screen.getByRole('button', { name: 'Salvar contrato' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Prêmio: informe um valor de zero ou mais.')
+    expect(a.criarContrato).not.toHaveBeenCalled()
+  })
+})

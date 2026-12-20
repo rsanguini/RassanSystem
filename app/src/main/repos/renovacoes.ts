@@ -37,12 +37,18 @@ export function listarRenovaveis(db: Db, hoje: string, ate: number = 60): ItemRe
   return ordenarRenovacoes(itens, 'urgencia', hoje)
 }
 
-/** Só muda a situação da renovação. "Renovado" não cria vigência (a tela abre o formulário) e "não renovou" não cancela. */
+/**
+ * Só muda a situação da renovação; "não renovou" não cancela. "Renovado" só é aceito se a vigência seguinte já
+ * existe: quem marca renovado é renovar(), junto com a nova vigência (a tela abre o formulário e não grava antes).
+ */
 export function marcarRenovacao(db: Db, contratoId: number, situacao: SituacaoRenovacao): void {
   if (!Object.hasOwn(SITUACOES_RENOVACAO, situacao)) throw new ValidacaoContrato('Situação de renovação inválida.')
   const c = obterContrato(db, contratoId)
   if (!c) throw new ValidacaoContrato('Contrato não encontrado.')
   if (c.situacao !== 'ativo') throw new ValidacaoContrato('Só é possível marcar a renovação de um contrato ativo.')
+  if (situacao === 'renovado' && !db.prepare('SELECT 1 FROM contratos WHERE renovado_de = ?').get(contratoId)) {
+    throw new ValidacaoContrato('Para marcar como renovado, cadastre a nova vigência (botão "Renovado").')
+  }
   db.prepare('UPDATE contratos SET situacao_renovacao = ? WHERE id = ?').run(situacao, contratoId)
 }
 

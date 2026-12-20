@@ -21,6 +21,9 @@ Anote a data e marque cada item. Se algum item falhar, pare e avise o desenvolve
 - [ ] Abra `C:\Rassan\Backups`: tem um `rassan-AAAA-MM-DD-HHMM.db`, um `chaves-AAAA-MM-DD-HHMM.json`
       e a pasta `Clientes` com os PDFs.
 - [ ] Abra a pasta do disco externo: os mesmos arquivos e a pasta `Clientes`.
+- [ ] (Opcional) Troque um PDF por outro com o mesmo nome e faça outro backup: na pasta `Clientes` do backup,
+      o novo fica com o nome original e o antigo é guardado como `<nome>.anterior-AAAA-MM-DD-HHMM.pdf`
+      (o espelho nunca apaga nem sobrescreve).
 - [ ] Em Configurações, "Último backup neste computador" e "no disco externo" mostram a hora de agora.
 
 ## 2. Apagar o banco e restaurar

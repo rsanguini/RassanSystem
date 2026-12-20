@@ -42,7 +42,8 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     acesso, raizDados: RAIZ_DADOS, raizClientes: RAIZ_CLIENTES, pastaBackups: RAIZ_BACKUPS, agora: () => agoraLocal()
   })
   const db = () => acesso.obterDb()
-  const importacao = criarSessaoImportacao({ db, raizClientes: RAIZ_CLIENTES })
+  // antes de copiar qualquer PDF, um backup local conferido (senão a importação é recusada sem copiar nada)
+  const importacao = criarSessaoImportacao({ db, raizClientes: RAIZ_CLIENTES, antesDeImportar: () => backup.fazerAgora() })
   // Só se anexa um caminho que a caixa de diálogo acabou de devolver (o renderer não escolhe caminhos sozinho).
   const escolhidos = new Set<string>()
   async function abrir(caminho: string): Promise<void> {

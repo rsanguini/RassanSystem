@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { SENHA_MINIMA } from '@/shared/api'
 import { Botao } from '../componentes/Botao'
+import { RestaurarSemBanco } from './RestaurarSemBanco'
 import {
   EstruturaAcesso,
   estiloCampo,
@@ -17,6 +18,7 @@ export function PrimeiroAcesso({ aoConcluir }: { aoConcluir: () => void }) {
   const [enviando, setEnviando] = useState(false)
   const [codigo, setCodigo] = useState<string | null>(null)
   const [guardado, setGuardado] = useState(false)
+  const [restaurando, setRestaurando] = useState(false)
 
   async function criar(e: FormEvent) {
     e.preventDefault()
@@ -33,6 +35,8 @@ export function PrimeiroAcesso({ aoConcluir }: { aoConcluir: () => void }) {
       setEnviando(false)
     }
   }
+
+  if (restaurando) return <RestaurarSemBanco computadorNovo aoVoltar={() => { setRestaurando(false); setErro('') }} />
 
   if (codigo) {
     return (
@@ -110,6 +114,12 @@ export function PrimeiroAcesso({ aoConcluir }: { aoConcluir: () => void }) {
           Criar senha e entrar
         </Botao>
       </form>
+      <p style={estiloTexto}>
+        Já usava o sistema em outro computador? Não crie uma senha nova: restaure o backup.
+      </p>
+      <Botao variante="secundario" onClick={() => setRestaurando(true)} disabled={enviando}>
+        Já tenho backup (computador novo)
+      </Botao>
     </EstruturaAcesso>
   )
 }

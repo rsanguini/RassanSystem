@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream, readdirSync, statSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
 import type { Db } from './banco'
 import { anexarPdf, caminhoDoDocumento } from './arquivos'
 import { criarCliente } from './repos/clientes'
 import { listarDocumentos } from './repos/documentos'
-import { hojeISO } from '@/shared/data'
+import { dataISOValida, hojeISO } from '@/shared/data'
+import { pastaExternaPermitida } from './backup'
 import { nomeNormalizado } from '@/shared/dominio'
 import type { PdfParaImportar, PlanoImportacao, ResultadoImportacao } from '@/shared/tipos'
 
@@ -18,6 +19,39 @@ const OBS_IMPORTADO = 'Importado das pastas antigas. Falta preencher o telefone 
 
 const ehPdf = (c: string) => extname(c).toLowerCase() === '.pdf'
 
+/** Limites de segurança: pasta errada (ex.: o disco C:\ inteiro) não pode travar o programa. */
+export interface LimitesImportacao {
+  maxClientes: number
+  maxPdfs: number
+  /** entradas lidas no total (pastas, PDFs e outros arquivos) */
+  maxItens: number
+}
+export const LIMITES_PADRAO: LimitesImportacao = { maxClientes: 500, maxPdfs: 10_000, maxItens: 100_000 }
+
+const milhar = (n: number) => n.toLocaleString('pt-BR')
+
+class PlanoGrandeDemais extends Error {}
+
+/** Mesma normalização de pastaExternaPermitida (Windows não diferencia maiúsculas). */
+const normalizarPasta = (p: string) => resolve(p).replace(/[\\/]+$/, '').toLowerCase()
+
+interface Contagem {
+  limites: LimitesImportacao
+  pdfs: number
+  itens: number
+}
+
+function grandeDemais(l: LimitesImportacao): PlanoGrandeDemais {
+  return new PlanoGrandeDemais(
+    `As pastas escolhidas têm mais de ${milhar(l.maxClientes)} clientes ou ${milhar(l.maxPdfs)} PDFs. ` +
+      'Confira se escolheu as pastas certas (Orçamentos e Boletos).'
+  )
+}
+
+function contarItem(ct: Contagem): void {
+  if (++ct.itens > ct.limites.maxItens) throw grandeDemais(ct.limites)
+}
+
 /** Lista uma pasta em ordem estável; null se não der para ler. */
 function ler(dir: string) {
   try {
@@ -27,20 +61,25 @@ function ler(dir: string) {
   }
 }
 
-function coletar(dir: string, nivel: number, tipo: PdfParaImportar['tipo'], pdfs: PdfParaImportar[], ignorados: string[]): void {
+function coletar(
+  dir: string, nivel: number, tipo: PdfParaImportar['tipo'], pdfs: PdfParaImportar[], ignorados: string[], ct: Contagem
+): void {
   const itens = ler(dir)
   if (!itens) {
     ignorados.push(dir)
     return
   }
   for (const e of itens) {
+    contarItem(ct)
     const c = join(dir, e.name)
     if (e.isSymbolicLink()) ignorados.push(c)
     else if (e.isDirectory()) {
       if (nivel >= PROFUNDIDADE_MAXIMA) ignorados.push(c)
-      else coletar(c, nivel + 1, tipo, pdfs, ignorados)
-    } else if (e.isFile() && ehPdf(c)) pdfs.push({ origem: c, tipo })
-    else ignorados.push(c)
+      else coletar(c, nivel + 1, tipo, pdfs, ignorados, ct)
+    } else if (e.isFile() && ehPdf(c)) {
+      if (++ct.pdfs > ct.limites.maxPdfs) throw grandeDemais(ct.limites)
+      pdfs.push({ origem: c, tipo })
+    } else ignorados.push(c)
   }
 }
 
@@ -49,7 +88,11 @@ function coletar(dir: string, nivel: number, tipo: PdfParaImportar['tipo'], pdfs
  * A mesma pessoa nas duas pastas vira um cliente só (sem diferenciar acento e caixa); vale a grafia da primeira
  * pasta em que o nome aparece (Orçamentos primeiro).
  */
-export function analisarPastas(o: { pastaOrcamentos: string; pastaBoletos: string }): PlanoImportacao {
+export function analisarPastas(
+  o: { pastaOrcamentos: string; pastaBoletos: string },
+  limites: Partial<LimitesImportacao> = {}
+): PlanoImportacao {
+  const ct: Contagem = { limites: { ...LIMITES_PADRAO, ...limites }, pdfs: 0, itens: 0 }
   const porChave = new Map<string, PlanoImportacao['clientes'][number]>()
   const ignorados: string[] = []
   const pastas: [string, PdfParaImportar['tipo']][] = [[o.pastaOrcamentos, 'cotacao'], [o.pastaBoletos, 'boleto']]
@@ -60,6 +103,7 @@ export function analisarPastas(o: { pastaOrcamentos: string; pastaBoletos: strin
       continue
     }
     for (const e of itens) {
+      contarItem(ct)
       const c = join(raiz, e.name)
       const chave = nomeNormalizado(e.name)
       if (e.isSymbolicLink() || !e.isDirectory() || !chave) {
@@ -68,10 +112,11 @@ export function analisarPastas(o: { pastaOrcamentos: string; pastaBoletos: strin
       }
       let cli = porChave.get(chave)
       if (!cli) {
+        if (porChave.size >= ct.limites.maxClientes) throw grandeDemais(ct.limites)
         cli = { nome: e.name.trim().replace(/\s+/g, ' '), pdfs: [] }
         porChave.set(chave, cli)
       }
-      coletar(c, 0, tipo, cli.pdfs, ignorados)
+      coletar(c, 0, tipo, cli.pdfs, ignorados, ct)
     }
   }
   return { clientes: [...porChave.values()], ignorados }
@@ -85,6 +130,27 @@ function hashArquivo(caminho: string): Promise<string> {
 }
 
 const mensagem = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Erro desconhecido.')
+
+const MOTIVOS_SISTEMA: Record<string, string> = {
+  EBUSY: 'O arquivo está aberto em outro programa. Feche-o e importe de novo.',
+  EPERM: 'Sem permissão para ler ou copiar o arquivo.',
+  EACCES: 'Sem permissão para ler ou copiar o arquivo.',
+  ENOENT: 'O arquivo não foi encontrado (foi movido ou apagado?).'
+}
+
+/** Texto curto em português para a lista de falhas (erros do sistema vêm em inglês, com caminho). */
+export function motivoFalha(e: unknown): string {
+  const codigo = (e as { code?: unknown } | null)?.code
+  if (typeof codigo === 'string' && Object.hasOwn(MOTIVOS_SISTEMA, codigo)) return MOTIVOS_SISTEMA[codigo]
+  if (typeof codigo === 'string') return 'Não foi possível copiar o arquivo.'
+  return mensagem(e)
+}
+
+/** Data do documento = data de modificação do arquivo (local); se for inválida ou absurda, hoje. */
+export function dataDoArquivo(mtime: Date): string {
+  const d = hojeISO(mtime)
+  return dataISOValida(d) ? d : hojeISO()
+}
 
 function planoValido(p: unknown): p is PlanoImportacao {
   if (!p || typeof p !== 'object') return false
@@ -121,7 +187,6 @@ export async function executarImportacao(db: Db, raizClientes: string, plano: Pl
     if (!atual || (atual.apagado && l.apagado_em === null)) existentes.set(k, { id: l.id, apagado: l.apagado_em !== null })
   }
 
-  const vistos = new Set<string>() // chaves já tratadas nesta execução (plano com nomes repetidos)
   for (const c of plano.clientes) {
     const k = nomeNormalizado(c.nome)
     let id: number
@@ -143,7 +208,6 @@ export async function executarImportacao(db: Db, raizClientes: string, plano: Pl
         continue
       }
     }
-    vistos.add(k)
 
     // conteúdo já anexado a este cliente
     const hashes = new Set<string>()
@@ -163,12 +227,12 @@ export async function executarImportacao(db: Db, raizClientes: string, plano: Pl
         }
         const info = statSync(p.origem)
         await anexarPdf(db, raizClientes, {
-          clienteId: id, origem: p.origem, tipo: p.tipo, data: hojeISO(info.mtime), seguradora: ''
+          clienteId: id, origem: p.origem, tipo: p.tipo, data: dataDoArquivo(info.mtime), seguradora: ''
         })
         hashes.add(h)
         r.pdfs++
       } catch (e) {
-        r.falhas.push({ origem: p.origem, motivo: mensagem(e) })
+        r.falhas.push({ origem: p.origem, motivo: motivoFalha(e) })
       }
     }
   }
@@ -186,21 +250,44 @@ export interface SessaoImportacao {
  * só devolve um código de uso único. Na hora de executar, as pastas são lidas de novo e precisam dar o mesmo
  * plano que foi conferido; senão, nada é copiado.
  */
-export function criarSessaoImportacao(o: { db: () => Db; raizClientes: string }): SessaoImportacao {
+export function criarSessaoImportacao(o: {
+  db: () => Db
+  raizClientes: string
+  /** Backup feito logo antes de copiar (no main: backup.fazerAgora). Sem a cópia local conferida, nada é importado. */
+  antesDeImportar?: () => Promise<{ local: boolean }>
+  limites?: Partial<LimitesImportacao>
+}): SessaoImportacao {
   const pastas: { orcamentos?: string; boletos?: string } = {}
   let conferido: { token: string; assinatura: string } | null = null
   let executando = false
+  // C:\Rassan (Dados, Clientes, Backups): as pastas antigas não podem ficar dentro nem acima dela
+  const raizPrograma = dirname(o.raizClientes)
   const exigirPastas = () => {
     if (!pastas.orcamentos || !pastas.boletos) throw new Error('Escolha as duas pastas (Orçamentos e Boletos) primeiro.')
+    validarPar(pastas.orcamentos, pastas.boletos)
     return { pastaOrcamentos: pastas.orcamentos, pastaBoletos: pastas.boletos }
+  }
+  function validarPar(a: string, b: string): void {
+    if (normalizarPasta(a) === normalizarPasta(b)) throw new Error('Escolha pastas diferentes para Orçamentos e Boletos.')
+    if (!pastaExternaPermitida(a, [b])) {
+      throw new Error('Uma pasta não pode ficar dentro da outra. Escolha as pastas Orçamentos e Boletos separadas.')
+    }
+  }
+  function validarPasta(caminho: string): void {
+    if (typeof caminho !== 'string' || !pastaExternaPermitida(caminho, [raizPrograma])) {
+      throw new Error('Esta pasta é do próprio programa (C:\\Rassan) ou contém as pastas dele. Escolha as pastas antigas.')
+    }
   }
   return {
     definirPasta(qual, caminho) {
+      const outra = qual === 'orcamentos' ? pastas.boletos : pastas.orcamentos
+      if (outra && typeof caminho === 'string') validarPar(caminho, outra)
+      validarPasta(caminho)
       pastas[qual] = caminho
       conferido = null
     },
     async analisar() {
-      const plano = analisarPastas(exigirPastas())
+      const plano = analisarPastas(exigirPastas(), o.limites)
       const token = randomBytes(16).toString('hex')
       conferido = { token, assinatura: JSON.stringify(plano) }
       return { token, plano }
@@ -210,10 +297,19 @@ export function criarSessaoImportacao(o: { db: () => Db; raizClientes: string })
       if (!conferido || conferido.token !== token) throw new Error('Confira a lista antes de importar.')
       const { assinatura } = conferido
       conferido = null // uso único
-      const plano = analisarPastas(exigirPastas())
+      const plano = analisarPastas(exigirPastas(), o.limites)
       if (JSON.stringify(plano) !== assinatura) throw new Error('As pastas mudaram desde a conferência. Confira a lista de novo.')
       executando = true
       try {
+        if (o.antesDeImportar) {
+          let feito = false
+          try {
+            feito = (await o.antesDeImportar()).local === true
+          } catch {
+            feito = false
+          }
+          if (!feito) throw new Error('Não foi possível fazer o backup antes de importar. Nada foi copiado.')
+        }
         return await executarImportacao(o.db(), o.raizClientes, plano)
       } finally {
         executando = false

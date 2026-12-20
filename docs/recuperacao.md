@@ -1,8 +1,17 @@
 # Como recuperar os dados (computador novo, banco perdido ou estragado)
 
+**Computador novo (ou pasta Dados perdida):** instale o programa e, antes de abrir, copie do disco externo
+para `C:\Rassan\Backups` os arquivos de backup do mesmo horário (`rassan-AAAA-MM-DD-HHMM.db` **e**
+`chaves-AAAA-MM-DD-HHMM.json`). Copie também a pasta `Clientes` do backup para `C:\Rassan\Clientes`.
+Abra o programa e, na tela **Primeiro acesso**, **não crie senha nova**: clique **Já tenho backup
+(computador novo)**, escolha o backup e digite a senha que valia no dia dele (ou o código de recuperação).
+Se uma senha nova já foi criada por engano, use **Restaurar de um backup** na tela de entrada com a senha
+antiga: o programa usa as chaves do próprio backup (as chaves do acesso novo ficam guardadas em
+`C:\Rassan\Backups\antes-da-restauracao-…`).
+
 **No mesmo computador**, se os dados não abrem, use primeiro o botão **Restaurar de um backup** na tela
-de entrada do programa (pede a senha ou o código de recuperação). Os passos abaixo são para um
-**computador novo** ou para quando esse botão não resolver.
+de entrada do programa (pede a senha ou o código de recuperação). Os passos manuais abaixo são para
+quando esses botões não resolverem.
 
 Você precisa de **duas coisas**:
 

@@ -110,6 +110,11 @@ não encontrar, digite **BitLocker** ou **criptografia** na busca do Windows.
 2. **Em um computador com Windows** (Node.js LTS instalado): dentro da pasta `app`, rode `npm ci`,
    `npm test`, `npm run dist`. O instalador sai em `app\dist\`.
 
+**Módulo nativo (SQLCipher).** O `better-sqlite3-multiple-ciphers` é um módulo N-API e já vem compilado
+para Windows 64 bits (`prebuilds/win32-x64.node`). Por isso o `electron-builder.yml` usa `npmRebuild: false`:
+o instalador **não recompila** nada e não precisa de Visual Studio/compiladores. O `.node` fica fora do
+`app.asar` (`asarUnpack`), e o `scripts/smoke-native.cjs --packaged` (lista abaixo) confere isso.
+
 **O que ainda precisa ser verificado no Windows** (nada disso foi possível no ambiente de desenvolvimento,
 que é Linux):
 

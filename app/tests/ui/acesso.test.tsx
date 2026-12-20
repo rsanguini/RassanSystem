@@ -103,6 +103,20 @@ describe('login', () => {
     ).toBeInTheDocument()
   })
 
+  it('chaves faltando: mensagem própria apontando para a restauração, com o botão na tela', async () => {
+    const u = userEvent.setup()
+    instalar({ entrar: vi.fn().mockResolvedValue({ ok: false, motivo: 'chaves_ausentes' }) })
+    render(<App />)
+    await u.type(await screen.findByLabelText('Senha'), 'senha-12345')
+    await u.click(screen.getByRole('button', { name: 'Entrar' }))
+    expect(
+      await screen.findByText(
+        'O arquivo de chaves (chaves.json) está faltando. Use "Restaurar de um backup" nesta tela: cada backup guarda uma cópia dele.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restaurar de um backup' })).toBeInTheDocument()
+  })
+
   it('entra com sucesso e mostra o menu', async () => {
     const u = userEvent.setup()
     const a = instalar()

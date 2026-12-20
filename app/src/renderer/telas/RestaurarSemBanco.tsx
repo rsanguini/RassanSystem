@@ -17,7 +17,7 @@ const MOTIVOS: Record<string, string> = {
  * Restaurar um backup na tela de entrada, quando o banco está faltando ou estragado (sem entrar no programa).
  * O renderer manda só o id do backup e a senha/código; o main desbloqueia a chave e restaura.
  */
-export function RestaurarSemBanco({ aoVoltar }: { aoVoltar: () => void }) {
+export function RestaurarSemBanco({ aoVoltar, computadorNovo = false }: { aoVoltar: () => void; computadorNovo?: boolean }) {
   const [lista, setLista] = useState<ListaSemBanco | null>(null)
   const [escolhido, setEscolhido] = useState<string | null>(null)
   const [usarCodigo, setUsarCodigo] = useState(false)
@@ -60,11 +60,21 @@ export function RestaurarSemBanco({ aoVoltar }: { aoVoltar: () => void }) {
         <p role="status" style={estiloTexto}>Backup restaurado. O programa vai abrir de novo.</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <p style={estiloTexto}>
-            Use quando os dados não abrem. Os dados atuais (mesmo estragados) ficam guardados antes, em
-            C:\Rassan\Backups\antes-da-restauracao.
-          </p>
-          {lista && !lista.temChaves && (
+          {computadorNovo ? (
+            <p style={estiloTexto}>
+              Use num computador novo ou quando a pasta de dados se perdeu. A tela lista os backups encontrados em
+              C:\Rassan\Backups. Se o backup está no disco externo, copie antes os arquivos do mesmo horário
+              (rassan-….db e chaves-….json) para C:\Rassan\Backups. Digite a senha que valia no dia do backup ou o
+              código de recuperação.
+            </p>
+          ) : (
+            <p style={estiloTexto}>
+              Use quando os dados não abrem. A tela lista os backups encontrados em C:\Rassan\Backups e no disco
+              externo escolhido. Os dados atuais (mesmo estragados) ficam guardados antes, em
+              C:\Rassan\Backups\antes-da-restauracao.
+            </p>
+          )}
+          {lista && !lista.temChaves && !computadorNovo && (
             <p style={{ ...estiloTexto, color: '#1B2733' }}>
               O arquivo de chaves deste computador está faltando ou estragado. Só aparecem os backups que têm a cópia
               das chaves (chaves-….json); digite a senha que valia no dia do backup ou o código de recuperação. Se nenhum

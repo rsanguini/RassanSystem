@@ -86,3 +86,28 @@ describe('Importar', () => {
     expect(await screen.findByText(/As pastas mudaram/)).toBeInTheDocument()
   })
 })
+
+describe('Importar: recusas do main', () => {
+  it('backup antes de importar falhou: mostra o erro e não mostra resumo', async () => {
+    instalar({
+      executarImportacao: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:executarImportacao': Error: Não foi possível fazer o backup antes de importar. Nada foi copiado."))
+    })
+    render(<Importar />)
+    await userEvent.click(screen.getByRole('button', { name: 'Escolher pasta de Orçamentos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Escolher pasta de Boletos' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Conferir' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Importar agora/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Não foi possível fazer o backup antes de importar\. Nada foi copiado\.$/)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('pasta recusada (mesma, aninhada ou do programa): mostra o motivo', async () => {
+    instalar({
+      escolherPastaImportacao: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:escolherPastaImportacao': Error: Escolha pastas diferentes para Orçamentos e Boletos."))
+    })
+    render(<Importar />)
+    await userEvent.click(screen.getByRole('button', { name: 'Escolher pasta de Boletos' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Escolha pastas diferentes para Orçamentos e Boletos\.$/)
+    expect(screen.getAllByText('Nenhuma pasta escolhida')).toHaveLength(2)
+  })
+})

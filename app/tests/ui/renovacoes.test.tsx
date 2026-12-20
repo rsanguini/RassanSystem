@@ -149,7 +149,7 @@ describe('Renovacoes', () => {
     render(<Renovacoes />)
     const u = userEvent.setup()
     await u.click(await screen.findByRole('button', { name: 'Renovado' }))
-    expect(a.marcarRenovacao).toHaveBeenCalledWith(7, 'renovado')
+    expect(a.marcarRenovacao).not.toHaveBeenCalled() // só o formulário: renovar() marca junto com a nova vigência
     const dlg = await screen.findByRole('alertdialog')
     expect(within(dlg).getByLabelText('Início da nova vigência')).toHaveValue('2028-02-29')
     expect(within(dlg).getByLabelText('Fim da nova vigência')).toHaveValue('2029-02-28')
@@ -176,8 +176,8 @@ describe('Renovacoes', () => {
     expect(a.renovar).toHaveBeenCalledTimes(1)
   })
 
-  it('cancelar a nova vigência mantém o item em "Ver concluídos" como renovado e o botão reabre o formulário', async () => {
-    const a = instalar([item({ contratoId: 7, clienteNome: 'Ana', fim: '2027-01-09' })])
+  it('cancelar a nova vigência não muda nada: o contrato continua na lista com a situação antiga', async () => {
+    const a = instalar([item({ contratoId: 7, clienteNome: 'Ana', fim: '2027-01-09', situacao: 'em_negociacao' })])
     render(<Renovacoes />)
     const u = userEvent.setup()
     await u.click(await screen.findByRole('button', { name: 'Renovado' }))
@@ -185,10 +185,21 @@ describe('Renovacoes', () => {
     await u.click(within(dlg).getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(a.renovar).not.toHaveBeenCalled()
-    // some da lista principal depois do destaque de 1,8 s e passa a concluídos
-    await u.click(await screen.findByRole('button', { name: 'Ver concluídos (1)' }, { timeout: 3000 }))
+    expect(a.marcarRenovacao).not.toHaveBeenCalled()
+    await new Promise((r) => setTimeout(r, 1900)) // passa o tempo do destaque: nada some
+    expect(nomes()).toEqual(['Ana'])
     const li = screen.getByText('Ana').closest('li')!
-    expect(within(li).getByRole('button', { name: 'Renovado' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(li).getByRole('button', { name: 'Renovado' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(li).getByRole('button', { name: 'Em negociação' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: /Ver concluídos/ })).not.toBeInTheDocument()
+  })
+
+  it('"renovado" antigo sem nova vigência (dados de antes) continua em concluídos com o botão Nova vigência', async () => {
+    instalar([item({ contratoId: 7, clienteNome: 'Ana', fim: '2027-01-09', situacao: 'renovado' })])
+    render(<Renovacoes />)
+    const u = userEvent.setup()
+    await u.click(await screen.findByRole('button', { name: 'Ver concluídos (1)' }))
+    const li = screen.getByText('Ana').closest('li')!
     await u.click(within(li).getByRole('button', { name: 'Nova vigência' }))
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     expect(screen.getByLabelText('Início da nova vigência')).toHaveValue('2027-01-09')

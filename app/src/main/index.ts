@@ -3,6 +3,7 @@ import { join } from 'path'
 import { registrarIpc } from './ipc'
 import { relogioReal } from './backup'
 import { navegacaoPermitida, urlPermitida } from './rede'
+import { criarAvisoSaida, HTML_AVISO_SAIDA, janelaParaMostrar } from './avisoSaida'
 
 /** Defesa extra: nenhuma janela abre outra janela nem carrega ou navega para endereços fora do programa. */
 function bloquearRede(): void {
@@ -15,6 +16,28 @@ function bloquearRede(): void {
     })
   })
 }
+
+/** Janela pequena "Fazendo backup antes de fechar…" (não exercitada nos testes: sem Electron aqui). */
+function criarJanelaAviso(): BrowserWindow {
+  const j = new BrowserWindow({
+    width: 460,
+    height: 200,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    closable: false,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    backgroundColor: '#F6F4F0',
+    title: 'Sistema Rassan',
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: false }
+  })
+  void j.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(HTML_AVISO_SAIDA)}`)
+  return j
+}
+
+let janelaPrincipal: BrowserWindow | undefined
 
 function criarJanela(): void {
   const janela = new BrowserWindow({
@@ -31,6 +54,7 @@ function criarJanela(): void {
       devTools: !app.isPackaged
     }
   })
+  janelaPrincipal = janela
   if (process.env['ELECTRON_RENDERER_URL']) {
     janela.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -53,12 +77,18 @@ if (!app.requestSingleInstanceLock()) {
       agenda = null
     }
   }, 2000)
-  // Backup final ao fechar: segura a saída uma vez, espera no máximo 60 s e sai.
-  app.on('before-quit', backup.criarAoSair(() => app.quit(), relogioReal))
+  // Backup final ao fechar: segura a saída uma vez, espera no máximo 60 s e sai. Enquanto isso, um aviso visível.
+  const aviso = criarAvisoSaida(criarJanelaAviso)
+  app.on('before-quit', backup.criarAoSair(() => app.quit(), relogioReal, {
+    aoComecar: () => aviso.mostrar(),
+    aoTerminar: () => aviso.fechar()
+  }))
   app.on('second-instance', () => {
-    const [janela] = BrowserWindow.getAllWindows()
+    // com o backup final rodando, abrir de novo mostra o aviso (antes não acontecia nada)
+    const janela = janelaParaMostrar({ aviso: aviso.janela(), principal: janelaPrincipal })
     if (janela) {
-      if (janela.isMinimized()) janela.restore()
+      if (janela.isMinimized?.()) janela.restore?.()
+      janela.show()
       janela.focus()
     }
   })

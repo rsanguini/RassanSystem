@@ -235,3 +235,104 @@ describe('falha do backup automático', () => {
     abrirBanco(join(backups, 'rassan-2026-12-20-1230.db'), acesso.obterChave()).close()
   })
 })
+
+// ---------- revisão final: M1(c) acesso novo criado por engano ----------
+describe('restaurar sem banco com chaves.json de outro acesso', () => {
+  async function backupDoAcessoAntigo(): Promise<ReturnType<typeof servico>> {
+    const s = servico()
+    await s.fazerAgora() // conjunto 12:30 com a chave do acesso antigo
+    acesso.fechar()
+    return s
+  }
+  async function criarAcessoNovoPorEngano(senha: string) {
+    rmSync(dados, { recursive: true, force: true })
+    acesso = criarServicoAcesso(dados)
+    await acesso.criarAcesso(senha)
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Errado', telefone: '1' }, '2026-12-20')
+    acesso.fechar()
+    agora = '2026-12-20T16:00'
+  }
+
+  it('mesma senha nos dois acessos: usa as chaves do conjunto e troca chaves.json (o atual fica em antes)', async () => {
+    const s = await backupDoAcessoAntigo()
+    await criarAcessoNovoPorEngano('senha-bem-forte')
+    const chavesNovas = readFileSync(join(dados, 'chaves.json'), 'utf8')
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).toEqual({ ok: true })
+    expect(readFileSync(join(dados, 'chaves.json'), 'utf8')).toBe(readFileSync(join(backups, 'chaves-2026-12-20-1230.json'), 'utf8'))
+    expect(readFileSync(join(backups, 'antes-da-restauracao-2026-12-20-1600', 'chaves.json'), 'utf8')).toBe(chavesNovas)
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
+    expect(acesso.obterDb().prepare('SELECT nome FROM clientes').pluck().all()).toEqual(['Ana'])
+  })
+
+  it('senha diferente (a antiga digitada): usa as chaves do conjunto e troca chaves.json', async () => {
+    const s = await backupDoAcessoAntigo()
+    await criarAcessoNovoPorEngano('senha-nova-errada')
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).toEqual({ ok: true })
+    expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
+    expect(acesso.obterDb().prepare('SELECT nome FROM clientes').pluck().all()).toEqual(['Ana'])
+  })
+
+  it('senha errada para os dois: nada muda', async () => {
+    const s = await backupDoAcessoAntigo()
+    await criarAcessoNovoPorEngano('senha-nova-errada')
+    const h = hashDe(join(dados, 'chaves.json'))
+    const hb = hashDe(join(dados, 'rassan.db'))
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'nenhuma-das-duas' })).toEqual({ ok: false, motivo: 'senha_incorreta' })
+    expect(hashDe(join(dados, 'chaves.json'))).toBe(h)
+    expect(hashDe(join(dados, 'rassan.db'))).toBe(hb)
+    expect(readdirSync(backups).some((n) => n.startsWith('antes-'))).toBe(false)
+  })
+
+  it('senha trocada depois do backup (mesma chave): senha antiga restaura, mas chaves.json atual é mantido', async () => {
+    const s = await backupDoAcessoAntigo()
+    await acesso.entrar('senha-bem-forte')
+    expect(await acesso.trocarSenha('senha-bem-forte', 'senha-nova-123')).toEqual({ ok: true })
+    acesso.fechar()
+    agora = '2026-12-20T16:00'
+    const atual = readFileSync(join(dados, 'chaves.json'), 'utf8')
+    expect(await s.restaurarSemBanco('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-bem-forte' })).toEqual({ ok: true })
+    expect(readFileSync(join(dados, 'chaves.json'), 'utf8')).toBe(atual)
+    expect(await acesso.entrar('senha-nova-123')).toEqual({ ok: true })
+  })
+})
+
+// ---------- revisão final: S7 ----------
+describe('falha do disco externo no backup automático', () => {
+  it('disco desconectado: fica em ultimaFalha mesmo com a cópia local feita', async () => {
+    const s = servico()
+    s.definirPastaExterna(externa)
+    rmSync(externa, { recursive: true })
+    await s.executarAutomatico()
+    expect(s.estado().ultimoLocal).toBe('2026-12-20-1230')
+    expect(s.estado().ultimaFalha).toEqual({
+      mensagem: 'O backup no disco externo não foi feito: o disco não está conectado.', quando: '2026-12-20T12:30'
+    })
+  })
+
+  it('cópia externa falhou: fica em ultimaFalha; um backup automático bom depois limpa', async () => {
+    let falhar = true
+    const s = criarServicoBackup({
+      acesso, raizDados: dados, raizClientes: clientes, pastaBackups: backups, agora: () => agora,
+      io: {
+        copiarArquivo: async (o, d) => {
+          if (falhar && d.startsWith(externa)) throw new Error('EIO')
+          const { copiarArquivoPadrao } = await import('@/main/backup')
+          return copiarArquivoPadrao(o, d)
+        }
+      }
+    })
+    s.definirPastaExterna(externa)
+    await s.executarAutomatico()
+    expect(s.estado().ultimaFalha?.mensagem).toBe('O backup no disco externo falhou. Confira o disco e faça um backup em Configurações.')
+    falhar = false
+    agora = '2026-12-20T13:00'
+    await s.executarAutomatico()
+    expect(s.estado().ultimaFalha).toBeNull()
+  })
+
+  it('sem disco externo escolhido: não é falha', async () => {
+    const s = servico()
+    await s.executarAutomatico()
+    expect(s.estado().ultimaFalha).toBeNull()
+  })
+})

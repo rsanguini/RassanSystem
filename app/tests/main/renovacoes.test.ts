@@ -81,7 +81,7 @@ describe('listarRenovaveis', () => {
     const a = ctr('2027-01-10')
     const b = ctr('2027-01-11')
     const c = ctr('2027-01-12')
-    marcarRenovacao(db, b.id, 'renovado')
+    db.prepare("UPDATE contratos SET situacao_renovacao = 'renovado' WHERE id = ?").run(b.id) // dado antigo, sem sucessor
     marcarRenovacao(db, c.id, 'nao_renovou')
     renovar(db, a.id, { inicio: '2027-01-10', fim: '2028-01-10' }, HOJE)
     const lista = listarRenovaveis(db, HOJE)
@@ -99,9 +99,9 @@ describe('listarRenovaveis', () => {
 describe('marcarRenovacao', () => {
   it('só muda a situação: não cria vigência nem cancela', () => {
     const a = ctr('2027-01-10')
-    marcarRenovacao(db, a.id, 'renovado')
+    marcarRenovacao(db, a.id, 'em_negociacao')
     const depois = obterContrato(db, a.id)!
-    expect(depois.situacaoRenovacao).toBe('renovado')
+    expect(depois.situacaoRenovacao).toBe('em_negociacao')
     expect(depois.situacao).toBe('ativo')
     expect((db.prepare('SELECT COUNT(*) n FROM contratos').get() as { n: number }).n).toBe(1)
     marcarRenovacao(db, a.id, 'nao_renovou')
@@ -110,10 +110,25 @@ describe('marcarRenovacao', () => {
 
   it('rejeita contrato inexistente, cancelado ou situação inválida', () => {
     const a = ctr('2027-01-10')
-    expect(erro(() => marcarRenovacao(db, 999, 'renovado'))).toBeInstanceOf(ValidacaoContrato)
+    expect(erro(() => marcarRenovacao(db, 999, 'em_negociacao'))).toBeInstanceOf(ValidacaoContrato)
     expect(erro(() => marcarRenovacao(db, a.id, 'xyz' as never))).toBeInstanceOf(ValidacaoContrato)
     cancelarContrato(db, a.id, HOJE, 'Preço')
-    expect(erro(() => marcarRenovacao(db, a.id, 'renovado'))).toBeInstanceOf(ValidacaoContrato)
+    expect(erro(() => marcarRenovacao(db, a.id, 'em_negociacao'))).toBeInstanceOf(ValidacaoContrato)
+  })
+
+  it('"renovado" sem a nova vigência é recusado com mensagem clara e nada muda', () => {
+    const a = ctr('2027-01-10')
+    const e = erro(() => marcarRenovacao(db, a.id, 'renovado'))
+    expect(e).toBeInstanceOf(ValidacaoContrato)
+    expect((e as Error).message).toBe('Para marcar como renovado, cadastre a nova vigência (botão "Renovado").')
+    expect(obterContrato(db, a.id)).toMatchObject({ situacaoRenovacao: 'sem_contato', situacao: 'ativo' })
+  })
+
+  it('"renovado" com a nova vigência já cadastrada é aceito', () => {
+    const a = ctr('2027-01-10')
+    renovar(db, a.id, { inicio: '2027-01-10', fim: '2028-01-10' }, HOJE)
+    marcarRenovacao(db, a.id, 'renovado')
+    expect(obterContrato(db, a.id)!.situacaoRenovacao).toBe('renovado')
   })
 })
 
@@ -194,7 +209,7 @@ describe('contarInicio', () => {
     ctr('2027-02-19') // 61: fora
     ctr('2026-12-19') // vencido
     const feito = ctr('2027-01-05')
-    marcarRenovacao(db, feito.id, 'renovado')
+    marcarRenovacao(db, feito.id, 'nao_renovou')
     const n = contarInicio(db, HOJE)
     expect(n).toMatchObject({ ate30: 2, de31a60: 2, vencidos: 1 })
   })

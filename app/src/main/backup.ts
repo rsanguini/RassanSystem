@@ -4,10 +4,10 @@ import {
   rmSync, statSync, writeSync
 } from 'node:fs'
 import { lstat, mkdir, open, readdir, rm, stat, utimes, type FileHandle } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import Database from 'better-sqlite3-multiple-ciphers'
 import type { Carimbo, EstadoBackup, FalhaBackup, ItemBackup, ResultadoBackup } from '@/shared/api'
-import { hojeISO } from '@/shared/data'
+import { agoraLocal, hojeISO } from '@/shared/data'
 import {
   carimbo, carimboParaAgora, carimboValido, diasEntre, idBackupValido, lerCarimboAntes, lerCarimboBanco, nomeArquivoBanco,
   nomeArquivoChaves, PREFIXO_ANTES, selecionarParaManter
@@ -264,11 +264,41 @@ export interface ResultadoEspelho {
 }
 
 /**
- * Espelha `origem` em `destino`: copia só arquivo novo ou com tamanho/data diferentes (via .tmp + renomear),
- * ignora atalhos (symlinks) e NUNCA apaga nada no destino. Exige que a pasta acima de `destino` exista
- * (não recria um disco externo que sumiu).
+ * Nome livre para guardar a versão anterior de um arquivo do espelho: "<nome>.anterior-AAAA-MM-DD-HHMM<ext>"
+ * (com -2, -3… se já existir). Exportado para testes.
  */
-export async function espelharPdfs(origem: string, destino: string, ioBackup: IoBackup = {}): Promise<ResultadoEspelho> {
+export function nomeVersaoAnterior(caminho: string, c: Carimbo): string {
+  const ext = extname(caminho)
+  const base = caminho.slice(0, caminho.length - ext.length)
+  const primeiro = `${base}.anterior-${c}${ext}`
+  if (!existsSync(primeiro)) return primeiro
+  for (let n = 2; ; n++) {
+    const outro = `${base}.anterior-${c}-${n}${ext}`
+    if (!existsSync(outro)) return outro
+  }
+}
+
+function carimboSeguro(agora: () => string): Carimbo {
+  try {
+    return carimbo(agora())
+  } catch {
+    return carimbo(agoraLocal())
+  }
+}
+
+/**
+ * Espelha `origem` em `destino`: copia só arquivo novo ou com tamanho/data diferentes (via .tmp + renomear),
+ * ignora atalhos (symlinks) e NUNCA apaga nada no destino. Se o arquivo já existe no espelho e mudou, a versão
+ * antiga é guardada com o nome "<nome>.anterior-AAAA-MM-DD-HHMM.pdf" antes de o novo entrar (nunca é sobrescrita).
+ * Exige que a pasta acima de `destino` exista (não recria um disco externo que sumiu).
+ * `agora` (AAAA-MM-DDTHH:MM local) dá o carimbo das versões anteriores.
+ */
+export async function espelharPdfs(
+  origem: string,
+  destino: string,
+  ioBackup: IoBackup = {},
+  agora: () => string = () => agoraLocal()
+): Promise<ResultadoEspelho> {
   const es = io(ioBackup)
   const r: ResultadoEspelho = { copiados: 0, falhas: 0, abortado: false }
   const base = dirname(destino)
@@ -298,9 +328,11 @@ export async function espelharPdfs(origem: string, destino: string, ioBackup: Io
       try {
         const so = await lstat(o)
         if (!so.isFile()) continue
+        let existeNoEspelho = false
         try {
           const sd = await stat(d)
           if (sd.isFile() && sd.size === so.size && Math.abs(sd.mtimeMs - so.mtimeMs) < TOLERANCIA_MTIME_MS) continue
+          existeNoEspelho = sd.isFile()
         } catch {
           // não existe no espelho: copiar
         }
@@ -309,7 +341,23 @@ export async function espelharPdfs(origem: string, destino: string, ioBackup: Io
         await rm(tmp, { force: true })
         await es.copiarArquivo(o, tmp)
         await utimes(tmp, so.atime, so.mtime)
-        await renomear(es, tmp, d)
+        if (existeNoEspelho) {
+          // guarda a versão antiga com outro nome (nunca apaga nem sobrescreve) e só então põe a nova no lugar
+          const anterior = nomeVersaoAnterior(d, carimboSeguro(agora))
+          await renomear(es, d, anterior)
+          try {
+            await renomear(es, tmp, d)
+          } catch (erro) {
+            try {
+              await renomear(es, anterior, d)
+            } catch {
+              // a versão antiga continua guardada com o nome .anterior-…
+            }
+            throw erro
+          }
+        } else {
+          await renomear(es, tmp, d)
+        }
         r.copiados++
       } catch {
         removerTmp(tmp)
@@ -374,10 +422,11 @@ export async function executarBackup(o: OpcoesBackup): Promise<ResultadoBackup> 
     if (externo) avisos.push(...(await podar(ext, hoje, c, es)))
   }
 
-  const m1 = await espelharPdfs(o.raizClientes, join(o.pastaBackups, PASTA_ESPELHO), es)
+  const agoraBackup = () => o.agora
+  const m1 = await espelharPdfs(o.raizClientes, join(o.pastaBackups, PASTA_ESPELHO), es, agoraBackup)
   let m2: ResultadoEspelho = { copiados: 0, falhas: 0, abortado: false }
   if (externo && ext) {
-    m2 = await espelharPdfs(o.raizClientes, join(ext, PASTA_ESPELHO), es)
+    m2 = await espelharPdfs(o.raizClientes, join(ext, PASTA_ESPELHO), es, agoraBackup)
     if (m2.abortado) externo = false
   }
   const falhasPdf = m1.falhas + m2.falhas
@@ -478,6 +527,7 @@ export async function restaurar(o: OpcoesRestaurar): Promise<{ pastaAntes: strin
   const tmpVivo = `${vivo}.restaurando${SUFIXO_TMP}`
   const afastados: [string, string][] = []
   try {
+    mkdirSync(o.raizDados, { recursive: true }) // computador novo: a pasta Dados ainda não existe
     removerTmp(tmpVivo)
     await es.copiarArquivo(o.copia, tmpVivo)
     if (!verificarCopia(tmpVivo, o.chaveMestra)) throw new Error('cópia não conferiu')
@@ -810,6 +860,8 @@ export function criarSaidaComBackup(o: {
   deveFazer: () => boolean
   relogio: Pick<Relogio, 'esperar' | 'cancelar'>
   limiteMs: number
+  /** chamado quando o backup começa (index.ts mostra o aviso "Fazendo backup antes de fechar…") */
+  aoComecar?: () => void
   aoTerminar?: (d: DesfechoLimite) => void
 }): (evento: { preventDefault(): void }) => void {
   let estado: 'livre' | 'fazendo' | 'pronto' = 'livre'
@@ -822,6 +874,11 @@ export function criarSaidaComBackup(o: {
     if (!o.deveFazer()) return
     evento.preventDefault()
     estado = 'fazendo'
+    try {
+      o.aoComecar?.()
+    } catch {
+      // o aviso é só informativo
+    }
     let p: Promise<unknown>
     try {
       p = Promise.resolve(o.backup())

@@ -26,8 +26,15 @@ O importador traz para o sistema os PDFs que você já tem escaneados, criando u
 - Não recria nem restaura um cliente que está na **Lixeira** com o mesmo nome (ele aparece no resumo no fim).
 - Não duplica: se o cliente já existe (mesmo nome), só entram os PDFs que ele ainda não tem
   (comparados pelo conteúdo, não pelo nome). Rodar duas vezes não cria nada repetido.
-- Um PDF com problema (arquivo estragado, por exemplo) não interrompe os outros: aparece na lista de
-  falhas no final.
+- Um PDF com problema (arquivo estragado, aberto em outro programa, sem permissão) não interrompe os
+  outros: aparece na lista de falhas no final, com o motivo em português.
+- Não copia nada sem backup: ao clicar **Importar agora**, o sistema faz um backup antes. Se a cópia local
+  não der certo, aparece "Não foi possível fazer o backup antes de importar. Nada foi copiado."
+- Recusa a mesma pasta para Orçamentos e Boletos, uma pasta dentro da outra, e pastas dentro (ou acima)
+  de `C:\Rassan`.
+- Recusa pastas grandes demais (mais de 500 clientes ou 10.000 PDFs): quase sempre é a pasta errada
+  (por exemplo, o disco `C:` inteiro). A leitura para cedo, sem travar o programa.
+- Se a data de modificação de um arquivo for inválida, usa a data de hoje.
 
 ## Como usar
 

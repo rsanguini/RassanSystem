@@ -24,7 +24,7 @@ beforeEach(() => {
   pasta = mkdtempSync(join(tmpdir(), 'rassan-imp-'))
   orc = join(pasta, 'Orçamentos')
   bol = join(pasta, 'Boletos')
-  raiz = join(pasta, 'Clientes')
+  raiz = join(pasta, 'Rassan', 'Clientes') // C:\Rassan\Clientes: as pastas antigas ficam fora de C:\Rassan
   mkdirSync(orc)
   mkdirSync(bol)
   db = abrirBanco(join(pasta, 'rassan.db'), randomBytes(32), { criar: true })
@@ -281,5 +281,116 @@ describe('criarSessaoImportacao', () => {
     pdf(orc, 'Maria', 'novo.pdf')
     await expect(s.executar(token)).rejects.toThrow(/mudaram/i)
     expect(clientes()).toHaveLength(0)
+  })
+})
+
+// ---------- revisão final: M3 e S2 ----------
+import { dataDoArquivo, motivoFalha } from '@/main/importador'
+
+describe('importação: backup antes de copiar (M3)', () => {
+  const comBackup = (antes: () => Promise<{ local: boolean }>) =>
+    criarSessaoImportacao({ db: () => db, raizClientes: raiz, antesDeImportar: antes })
+
+  it('faz o backup antes e só depois copia', async () => {
+    pdf(orc, 'Maria', 'a.pdf')
+    const ordem: string[] = []
+    const s = comBackup(async () => {
+      ordem.push(`backup:${clientes().length}`)
+      return { local: true }
+    })
+    s.definirPasta('orcamentos', orc)
+    s.definirPasta('boletos', bol)
+    const { token } = await s.analisar()
+    expect((await s.executar(token)).pdfs).toBe(1)
+    expect(ordem).toEqual(['backup:0'])
+  })
+
+  it('backup local não feito: recusa e nada é copiado', async () => {
+    pdf(orc, 'Maria', 'a.pdf')
+    const s = comBackup(async () => ({ local: false }))
+    s.definirPasta('orcamentos', orc)
+    s.definirPasta('boletos', bol)
+    const { token } = await s.analisar()
+    await expect(s.executar(token)).rejects.toThrow('Não foi possível fazer o backup antes de importar. Nada foi copiado.')
+    expect(clientes()).toHaveLength(0)
+    expect(existsSync(raiz)).toBe(false)
+  })
+
+  it('backup que lança erro: recusa com a mesma mensagem e nada é copiado', async () => {
+    pdf(orc, 'Maria', 'a.pdf')
+    const s = comBackup(async () => { throw new Error('disco cheio') })
+    s.definirPasta('orcamentos', orc)
+    s.definirPasta('boletos', bol)
+    const { token } = await s.analisar()
+    await expect(s.executar(token)).rejects.toThrow('Não foi possível fazer o backup antes de importar. Nada foi copiado.')
+    expect(clientes()).toHaveLength(0)
+  })
+})
+
+describe('importação: pastas e tamanhos (S2)', () => {
+  const nova = (o: Partial<Parameters<typeof criarSessaoImportacao>[0]> = {}) =>
+    criarSessaoImportacao({ db: () => db, raizClientes: raiz, ...o })
+
+  it('recusa a mesma pasta para as duas e uma dentro da outra', () => {
+    const s = nova()
+    s.definirPasta('orcamentos', orc)
+    expect(() => s.definirPasta('boletos', orc)).toThrow('Escolha pastas diferentes para Orçamentos e Boletos.')
+    mkdirSync(join(orc, 'Sub'))
+    expect(() => s.definirPasta('boletos', join(orc, 'Sub'))).toThrow('Uma pasta não pode ficar dentro da outra. Escolha as pastas Orçamentos e Boletos separadas.')
+    expect(() => s.definirPasta('boletos', pasta)).toThrow(/não pode ficar dentro da outra/)
+    s.definirPasta('boletos', bol) // a certa continua aceita
+  })
+
+  it('recusa pastas dentro ou acima das pastas do programa (pasta acima de Clientes)', () => {
+    const s = nova()
+    const msg = 'Esta pasta é do próprio programa (C:\\Rassan) ou contém as pastas dele. Escolha as pastas antigas.'
+    expect(() => s.definirPasta('orcamentos', raiz)).toThrow(msg)
+    expect(() => s.definirPasta('orcamentos', join(pasta, 'Rassan', 'Backups'))).toThrow(msg)
+    expect(() => s.definirPasta('orcamentos', join(pasta, 'Rassan'))).toThrow(msg) // a própria C:\Rassan
+    expect(() => s.definirPasta('orcamentos', pasta)).toThrow(msg) // contém C:\Rassan
+    expect(() => s.definirPasta('orcamentos', '/')).toThrow(msg) // acima
+  })
+
+  it('plano grande demais é recusado com mensagem clara e para cedo', () => {
+    for (let i = 0; i < 6; i++) pdf(orc, `Cliente ${i}`, 'a.pdf')
+    expect(() => analisarPastas({ pastaOrcamentos: orc, pastaBoletos: bol }, { maxClientes: 5 })).toThrow(
+      'As pastas escolhidas têm mais de 5 clientes ou 10.000 PDFs. Confira se escolheu as pastas certas (Orçamentos e Boletos).'
+    )
+    for (let i = 0; i < 4; i++) pdf(bol, 'Cliente 0', `b${i}.pdf`)
+    expect(() => analisarPastas({ pastaOrcamentos: orc, pastaBoletos: bol }, { maxPdfs: 8 })).toThrow(/mais de 500 clientes ou 8 PDFs/)
+  })
+
+  it('pasta enorme sem PDFs (ex.: um disco inteiro) também para cedo', () => {
+    mkdirSync(join(orc, 'Muitos'))
+    for (let i = 0; i < 30; i++) writeFileSync(join(orc, 'Muitos', `f${i}.txt`), 'x')
+    expect(() => analisarPastas({ pastaOrcamentos: orc, pastaBoletos: bol }, { maxItens: 20 })).toThrow(/Confira se escolheu as pastas certas/)
+  })
+
+  it('padrão: 500 clientes e 10.000 PDFs passam do limite só acima disso', () => {
+    for (let i = 0; i < 3; i++) pdf(orc, `C${i}`, 'a.pdf')
+    expect(analisarPastas({ pastaOrcamentos: orc, pastaBoletos: bol }).clientes).toHaveLength(3)
+  })
+
+  it('data do arquivo inválida cai para hoje', () => {
+    expect(dataDoArquivo(new Date(2026, 4, 3, 10))).toBe('2026-05-03')
+    expect(dataDoArquivo(new Date(NaN))).toBe(dataDoArquivo(new Date()))
+    expect(dataDoArquivo(new Date(99999, 0, 1))).toBe(dataDoArquivo(new Date()))
+  })
+
+  it('erros do sistema viram texto curto em português', () => {
+    const erroCom = (code: string) => Object.assign(new Error(`${code}: resource busy or locked, open 'C:\\x.pdf'`), { code })
+    expect(motivoFalha(erroCom('EBUSY'))).toBe('O arquivo está aberto em outro programa. Feche-o e importe de novo.')
+    expect(motivoFalha(erroCom('EPERM'))).toBe('Sem permissão para ler ou copiar o arquivo.')
+    expect(motivoFalha(erroCom('EACCES'))).toBe('Sem permissão para ler ou copiar o arquivo.')
+    expect(motivoFalha(erroCom('ENOENT'))).toBe('O arquivo não foi encontrado (foi movido ou apagado?).')
+    expect(motivoFalha(new Error('O arquivo não é um PDF.'))).toBe('O arquivo não é um PDF.')
+  })
+
+  it('arquivo que some antes de copiar vira falha em português', async () => {
+    const a = pdf(orc, 'Maria', 'a.pdf')
+    const plano = analisarPastas({ pastaOrcamentos: orc, pastaBoletos: bol })
+    rmSync(a)
+    const r = await executarImportacao(db, raiz, plano)
+    expect(r.falhas).toEqual([{ origem: a, motivo: 'O arquivo não foi encontrado (foi movido ou apagado?).' }])
   })
 })

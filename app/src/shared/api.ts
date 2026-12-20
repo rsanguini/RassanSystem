@@ -3,17 +3,18 @@ import type {
   Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, PlanoImportacao, ResultadoImportacao, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
-export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
+/** chaves_ausentes: chaves.json não existe (o banco existe); chaves_invalidas: existe mas está estragado */
+export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas' | 'chaves_ausentes'
 
 export type ResultadoEntrada = { ok: true } | { ok: false; motivo: MotivoEntrada }
 
 export type ResultadoEntradaCodigo =
   | { ok: true }
-  | { ok: false; motivo: 'codigo_incorreto' | 'senha_curta' | 'banco_ilegivel' | 'chaves_invalidas' }
+  | { ok: false; motivo: 'codigo_incorreto' | 'senha_curta' | 'banco_ilegivel' | 'chaves_invalidas' | 'chaves_ausentes' }
 
 export type ResultadoTrocaSenha =
   | { ok: true }
-  | { ok: false; motivo: 'senha_incorreta' | 'senha_curta' | 'chaves_invalidas' }
+  | { ok: false; motivo: 'senha_incorreta' | 'senha_curta' | 'chaves_invalidas' | 'chaves_ausentes' }
 
 export const SENHA_MINIMA = 8
 

@@ -18,7 +18,9 @@ files:
 # O .node nativo precisa ficar fora do app.asar (npm run smoke:native -- --packaged confere).
 asarUnpack:
   - '**/*.node'
-npmRebuild: true
+# O módulo SQLCipher é N-API e já vem compilado para win32-x64 (prebuilds/win32-x64.node, "gypfile": false):
+# serve para o Node e para o Electron sem recompilar. Recompilar exigiria compiladores no Windows e nada ganharia.
+npmRebuild: false
 # Programa 100% offline: sem atualização automática e sem publicação.
 publish: null
 artifactName: Sistema-Rassan-Instalador-${version}.${ext}

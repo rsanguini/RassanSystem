@@ -11,14 +11,27 @@ export const limparErro = (err: unknown, padrao: string) =>
     ? err.message.replace(/^Error invoking remote method '[^']*': (\w*Error: |Validacao\w+: )?/, '')
     : padrao
 
-/** "1.234,56" ou "1234.56" → 1234.56; vazio → undefined; lixo → NaN */
+/**
+ * Prêmio em formato brasileiro: "1.234,56", "1500,5", "1.500" (milhar) ou "1234.56" (ponto decimal, até 2 casas).
+ * Vazio → undefined. Qualquer outra coisa (formato americano "1,234.56", "0x10", "1e3", sinal, 3 casas) → NaN.
+ */
 export function lerPremio(s: string): number | undefined {
   const t = s.trim().replace(/^R\$\s*/, '')
   if (!t) return undefined
-  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'))
-  // sem vírgula: "1.500" e "12.500" são milhares (pontos a cada 3 dígitos); "1234.5" segue decimal
-  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''))
-  return Number(t)
+  let inteiro = t
+  let decimais = ''
+  if (t.includes(',')) {
+    const partes = t.split(',')
+    if (partes.length !== 2) return NaN
+    ;[inteiro, decimais] = partes
+  } else if (/^\d+\.\d{1,2}$/.test(t)) {
+    ;[inteiro, decimais] = t.split('.')
+  }
+  // parte inteira: só dígitos, ou milhares com ponto a cada 3 dígitos ("12.500")
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(inteiro)) return NaN
+  const normal = inteiro.replace(/\./g, '') + (decimais ? `.${decimais}` : '')
+  if (!/^\d+(\.\d{1,2})?$/.test(normal)) return NaN
+  return Number(normal)
 }
 
 export interface FormContratoProps {

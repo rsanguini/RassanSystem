@@ -9,7 +9,7 @@ import { lerCarimboBanco } from '@/shared/retencao'
 import type { ServicoAcesso } from './acesso'
 import {
   agendarBackups, criarFila, criarSaidaComBackup, estadoBackup, executarBackup, gravarConfigBackup, lerConfigBackup,
-  listarBackups, pastaExternaPermitida, resolverBackup, restaurar, umaDeCadaVez, type DesfechoLimite, type IoBackup,
+  listarBackups, pastaExternaPermitida, resolverBackup, restaurar, umaDeCadaVez, verificarCopia, type DesfechoLimite, type IoBackup,
   type Relogio
 } from './backup'
 
@@ -31,7 +31,8 @@ export function criarServicoBackup(o: {
 }) {
   const fila = criarFila()
   const pastas = () => ({ pastaBackups: o.pastaBackups, pastaExterna: lerConfigBackup(o.raizDados).pastaExterna ?? null })
-  // última falha do backup automático (só em memória: some ao reiniciar ou quando um backup dá certo)
+  // última falha do backup automático, local ou no disco externo (só em memória: some ao reiniciar ou quando um
+  // backup dá certo)
   let ultimaFalha: FalhaBackup | null = null
 
   /** Canais de backup só funcionam depois de entrar (banco aberto). */
@@ -76,6 +77,12 @@ export function criarServicoBackup(o: {
     try {
       const r = await fazerAgora()
       if (!r.local) ultimaFalha = { mensagem: 'A cópia do banco neste computador não foi feita.', quando }
+      // o aviso de 7 dias sem disco externo demora: a falha do externo aparece já em Configurações/Início
+      else if (r.externoMotivo === 'desconectado') {
+        ultimaFalha = { mensagem: 'O backup no disco externo não foi feito: o disco não está conectado.', quando }
+      } else if (r.externoMotivo === 'falhou') {
+        ultimaFalha = { mensagem: 'O backup no disco externo falhou. Confira o disco e faça um backup em Configurações.', quando }
+      }
     } catch (erro) {
       ultimaFalha = { mensagem: erro instanceof Error ? erro.message : 'O backup falhou.', quando }
     }
@@ -165,9 +172,17 @@ export function criarServicoBackup(o: {
     return s.tipo === 'senha' ? abrirComSenha(arquivo, s.valor) : abrirComCodigo(arquivo, s.valor)
   }
 
+  /** Mesmo código de recuperação embrulhando a mesma chave: os dois arquivos são do mesmo acesso. */
+  function mesmoAcesso(a: ArquivoChaves, b: ArquivoChaves): boolean {
+    return a.salCodigo === b.salCodigo && a.chaveMestraPorCodigo === b.chaveMestraPorCodigo
+  }
+
   /**
-   * Desbloqueia a chave mestra com a senha ou o código (pelo chaves.json atual ou, se ele faltar ou estiver estragado,
-   * pela cópia de chaves do conjunto) e restaura. Senha/código errado não muda nada.
+   * Desbloqueia a chave mestra com a senha ou o código e restaura. Primeiro pelo chaves.json atual; se ele faltar,
+   * estiver estragado, não aceitar o segredo ou a chave dele não abrir a cópia escolhida (ex.: um acesso novo foi
+   * criado por engano), tenta a cópia de chaves do próprio conjunto com o mesmo segredo. Quando a chave do conjunto
+   * é de outro acesso, chaves.json é trocado pela cópia do conjunto (o atual fica guardado na pasta "antes").
+   * Senha/código errado não muda nada.
    */
   function restaurarSemBanco(id: unknown, segredo: SegredoAcesso): Promise<ResultadoRestaurarSemBanco> {
     return fila.executar(async () => {
@@ -180,40 +195,60 @@ export function criarServicoBackup(o: {
       const motivoErrado = segredo.tipo === 'senha' ? 'senha_incorreta' : 'codigo_incorreto'
       let chave: Buffer | null = null
       let trocarChaves = false
+      let segredoRecusado = false
       const atuais = existsSync(caminhoChaves) ? lerChavesAtuais() : null
       if (atuais) {
         try {
           chave = desembrulhar(atuais, segredo)
         } catch (erro) {
-          if (erro instanceof SenhaIncorreta || erro instanceof CodigoIncorreto) return { ok: false, motivo: motivoErrado }
-          if (!(erro instanceof ArquivoChavesInvalido)) throw erro
-          trocarChaves = true // estragado: tenta a cópia do conjunto
+          if (erro instanceof SenhaIncorreta || erro instanceof CodigoIncorreto) segredoRecusado = true
+          else if (!(erro instanceof ArquivoChavesInvalido)) throw erro
         }
-      } else if (existsSync(caminhoChaves)) {
-        trocarChaves = true // existe mas não é JSON
       }
-      if (!chave) {
-        if (!alvo.chaves) return { ok: false, motivo: 'sem_chaves' }
-        let doConjunto: ArquivoChaves
+      // a chave atual abre a cópia: caminho normal, chaves.json fica como está
+      if (chave && verificarCopia(alvo.copia, chave)) {
+        await restaurarCom(alvo, chave, false)
+        return { ok: true }
+      }
+      // tenta a cópia de chaves do conjunto com o mesmo segredo
+      let doConjunto: ArquivoChaves | null = null
+      let chaveConjunto: Buffer | null = null
+      let motivoConjunto: 'sem_chaves' | 'chaves_invalidas' | 'errado' = 'sem_chaves'
+      if (alvo.chaves) {
         try {
           doConjunto = JSON.parse(readFileSync(alvo.chaves, 'utf8')) as ArquivoChaves
-          chave = desembrulhar(doConjunto, segredo)
+          chaveConjunto = desembrulhar(doConjunto, segredo)
         } catch (erro) {
-          if (erro instanceof SenhaIncorreta || erro instanceof CodigoIncorreto) return { ok: false, motivo: motivoErrado }
-          return { ok: false, motivo: 'chaves_invalidas' }
+          motivoConjunto = erro instanceof SenhaIncorreta || erro instanceof CodigoIncorreto ? 'errado' : 'chaves_invalidas'
         }
       }
-      await restaurar({
-        copia: alvo.copia,
-        chavesDaCopia: alvo.chaves,
-        trocarChaves,
-        raizDados: o.raizDados,
-        pastaBackups: o.pastaBackups,
-        chaveMestra: chave,
-        agora: o.agora(),
-        io: o.io
-      })
-      return { ok: true }
+      if (doConjunto && chaveConjunto) {
+        // atual faltando/estragado ou de outro acesso → troca; mesmo acesso (só a senha mudou) → mantém o atual
+        trocarChaves = !atuais || (!chave && !segredoRecusado) || !mesmoAcesso(atuais, doConjunto)
+        // restaurar() confere a cópia com esta chave e recusa sem mexer em nada se não abrir
+        await restaurarCom(alvo, chaveConjunto, trocarChaves)
+        return { ok: true }
+      }
+      if (chave) {
+        // a chave atual não abre a cópia e o conjunto não ajuda: restaurar() recusa com a mensagem clara
+        await restaurarCom(alvo, chave, false)
+        return { ok: true }
+      }
+      if (segredoRecusado || motivoConjunto === 'errado') return { ok: false, motivo: motivoErrado }
+      return { ok: false, motivo: motivoConjunto === 'chaves_invalidas' ? 'chaves_invalidas' : 'sem_chaves' }
+    })
+  }
+
+  async function restaurarCom(alvo: { copia: string; chaves: string | null }, chave: Buffer, trocarChaves: boolean) {
+    await restaurar({
+      copia: alvo.copia,
+      chavesDaCopia: alvo.chaves,
+      trocarChaves,
+      raizDados: o.raizDados,
+      pastaBackups: o.pastaBackups,
+      chaveMestra: chave,
+      agora: o.agora(),
+      io: o.io
     })
   }
 
@@ -240,14 +275,19 @@ export function criarServicoBackup(o: {
     return agendarBackups(executarAutomatico, relogio, { ultimoBackup: () => estadoInterno().ultimoLocal, aoErro })
   }
 
-  function criarAoSair(sair: () => void, relogio: Relogio, aoTerminar?: (d: DesfechoLimite) => void) {
+  function criarAoSair(
+    sair: () => void,
+    relogio: Relogio,
+    avisos: { aoComecar?: () => void; aoTerminar?: (d: DesfechoLimite) => void } = {}
+  ) {
     return criarSaidaComBackup({
       backup: executarAutomatico,
       sair,
       deveFazer: () => o.acesso.aberto(),
       relogio,
       limiteMs: LIMITE_BACKUP_AO_SAIR_MS,
-      aoTerminar
+      aoComecar: avisos.aoComecar,
+      aoTerminar: avisos.aoTerminar
     })
   }
 

@@ -122,3 +122,47 @@ describe('tela de entrada: restaurar sem banco', () => {
     expect(b).toBeEnabled()
   })
 })
+
+describe('primeiro acesso: já tenho backup (computador novo)', () => {
+  it('mostra a restauração, cita C:\\Rassan\\Backups e Voltar retorna ao primeiro acesso', async () => {
+    const a = instalar({
+      estadoInicial: vi.fn().mockResolvedValue('primeiro_acesso'),
+      criarAcesso: vi.fn(),
+      listarBackupsSemBanco: vi.fn().mockResolvedValue({ temChaves: false, itens: [itens[0]] })
+    })
+    const u = userEvent.setup()
+    render(<App />)
+    await u.click(await screen.findByRole('button', { name: 'Já tenho backup (computador novo)' }))
+    expect(await screen.findByRole('heading', { name: 'Restaurar de um backup' })).toBeInTheDocument()
+    expect(screen.getAllByText(/C:\\Rassan\\Backups/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/arquivo de chaves deste computador está faltando/)).not.toBeInTheDocument()
+    await u.click(screen.getByRole('radio', { name: /20\/12\/2026 12:30/ }))
+    await u.type(screen.getByLabelText('Senha'), 'senha-antiga-1')
+    await u.click(screen.getByRole('button', { name: 'Restaurar o backup escolhido' }))
+    await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Restaurar' }))
+    await waitFor(() => expect(a.restaurarSemBanco).toHaveBeenCalledWith('local:2026-12-20-1230', { tipo: 'senha', valor: 'senha-antiga-1' }))
+    expect(a.criarAcesso).not.toHaveBeenCalled()
+  })
+
+  it('Voltar retorna ao primeiro acesso sem criar nada', async () => {
+    const a = instalar({
+      estadoInicial: vi.fn().mockResolvedValue('primeiro_acesso'),
+      criarAcesso: vi.fn(),
+      listarBackupsSemBanco: vi.fn().mockResolvedValue({ temChaves: false, itens: [] })
+    })
+    const u = userEvent.setup()
+    render(<App />)
+    await u.click(await screen.findByRole('button', { name: 'Já tenho backup (computador novo)' }))
+    expect(await screen.findByText(/Nenhum backup encontrado/)).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'Voltar' }))
+    expect(await screen.findByRole('heading', { name: 'Primeiro acesso' })).toBeInTheDocument()
+    expect(a.criarAcesso).not.toHaveBeenCalled()
+  })
+})
+
+it('tela de entrada: o texto diz que também lista os backups de C:\\Rassan\\Backups', async () => {
+  instalar()
+  const u = userEvent.setup()
+  await abrirTela(u)
+  expect(screen.getByText(/lista os backups encontrados em C:\\Rassan\\Backups/)).toBeInTheDocument()
+})
