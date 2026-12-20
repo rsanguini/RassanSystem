@@ -1,6 +1,5 @@
-import { constants } from 'node:fs'
-import { copyFile, mkdir, open, rm, stat } from 'node:fs/promises'
-import { mkdirSync, readdirSync } from 'node:fs'
+import { createReadStream, mkdirSync, readdirSync } from 'node:fs'
+import { lstat, mkdir, open, rm, stat, type FileHandle } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Db } from './banco'
 import { inserirDocumento, nomesNoDiretorio } from './repos/documentos'
@@ -19,6 +18,23 @@ export class ValidacaoPdf extends Error {
 const TAMANHO_MAXIMO = 200 * 1024 * 1024
 /** Limite do trecho "detalhe" do nome da subpasta, para o caminho completo caber nos 260 caracteres do Windows. */
 const DETALHE_MAXIMO = 30
+/**
+ * Limite da seguradora no nome do arquivo. Orçamento do caminho completo (limite de 259 no Windows):
+ * "C:\Rassan\Clientes\" 19 + pasta do cliente (80 + " (nnnn)" 7) + "\" + subpasta (até 80) + "\" +
+ * arquivo (data 10 + "_" + tipo 8 + "_" + seguradora 30 + " (nnnn)" 7 + ".pdf" 4) ≈ 250.
+ */
+const SEGURADORA_MAXIMA = 30
+
+/** Pontos de substituição para testes: criar o destino e copiar o conteúdo. */
+export interface IoArquivos {
+  abrir?: (alvo: string) => Promise<FileHandle>
+  copiar?: (origem: string, destino: FileHandle) => Promise<void>
+}
+const abrirExclusivo = (alvo: string) => open(alvo, 'wx')
+async function copiarConteudo(origem: string, destino: FileHandle): Promise<void> {
+  for await (const pedaco of createReadStream(origem)) await destino.write(pedaco as Buffer)
+  await destino.sync()
+}
 
 /** Resolve `relativo` (sempre com "/") dentro de `raiz`; recusa absolutos, "..", barra invertida e unidade. */
 export function caminhoDoDocumento(raiz: string, relativo: string): string {
@@ -107,10 +123,11 @@ async function validarOrigem(origem: string): Promise<number> {
   }
   let info
   try {
-    info = await stat(origem) // segue links; o que importa é o alvo
+    info = await lstat(origem)
   } catch {
     throw new ValidacaoPdf('O arquivo não foi encontrado.')
   }
+  if (info.isSymbolicLink()) throw new ValidacaoPdf('O arquivo é um atalho (link). Escolha o próprio PDF.')
   if (!info.isFile()) throw new ValidacaoPdf('O arquivo não é um PDF.')
   if (info.size === 0) throw new ValidacaoPdf('O arquivo está vazio.')
   if (info.size > TAMANHO_MAXIMO) throw new ValidacaoPdf('O arquivo é grande demais (máximo de 200 MB).')
@@ -130,7 +147,7 @@ async function validarOrigem(origem: string): Promise<number> {
  * Nunca sobrescreve: o nome final é escolhido contra os arquivos da pasta e contra o banco, e a cópia usa
  * COPYFILE_EXCL (se outro processo criou o nome no meio tempo, tenta o próximo sufixo).
  */
-export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento): Promise<Documento> {
+export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento, io: IoArquivos = {}): Promise<Documento> {
   if (!Object.prototype.hasOwnProperty.call(TIPOS_DOCUMENTO, o.tipo)) throw new ValidacaoPdf('Escolha o tipo do documento.')
   if (!dataISOValida(o.data)) throw new ValidacaoPdf('Informe uma data válida.')
   const existe = db.prepare('SELECT 1 FROM clientes WHERE id = ?').get(o.clienteId)
@@ -142,7 +159,9 @@ export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento):
   const nomePasta = basename(pastaCliente)
   const destino = caminhoDoDocumento(raizClientes, `${nomePasta}/${sub}`)
   await mkdir(destino, { recursive: true })
-  const base = nomeArquivoPdf(o.data, o.tipo, o.seguradora.trim())
+  const seguradoraNoNome = o.seguradora
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]/g, '').slice(0, SEGURADORA_MAXIMA)
+  const base = nomeArquivoPdf(o.data, o.tipo, seguradoraNoNome)
   const prefixo = `${nomePasta}/${sub}/`
 
   let final = ''
@@ -150,13 +169,23 @@ export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento):
     if (tentativa > 10_000) throw new Error('Não foi possível escolher um nome para o arquivo.')
     const nome = nomeUnico(base, [...readdirSync(destino), ...nomesNoDiretorio(db, prefixo)])
     const alvo = join(destino, nome)
+    // Criação exclusiva: se abrir falhar, o arquivo NÃO é nosso e nunca é removido.
+    let fh: FileHandle
     try {
-      await copyFile(o.origem, alvo, constants.COPYFILE_EXCL)
+      fh = await (io.abrir ?? abrirExclusivo)(alvo)
     } catch (erro) {
       if ((erro as NodeJS.ErrnoException).code === 'EEXIST') continue
-      await rm(alvo, { force: true })
       throw erro
     }
+    // A partir daqui o arquivo foi criado por esta chamada: qualquer falha o remove.
+    try {
+      await (io.copiar ?? copiarConteudo)(o.origem, fh)
+    } catch (erro) {
+      await fh.close().catch(() => undefined)
+      await rm(alvo, { force: true }).catch(() => undefined)
+      throw erro
+    }
+    await fh.close().catch(() => undefined)
     final = alvo
     break
   }
@@ -178,7 +207,7 @@ export async function anexarPdf(db: Db, raizClientes: string, o: NovoDocumento):
       criadoEm: hojeISO()
     })
   } catch (erro) {
-    await rm(final, { force: true }) // desfaz a cópia: nada de arquivo sem registro
+    await rm(final, { force: true }).catch(() => undefined) // desfaz a cópia: nada de arquivo sem registro
     throw erro
   }
 }

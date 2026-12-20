@@ -42,7 +42,7 @@ describe('DocumentosCliente', () => {
     expect(within(linha).getByText('09/01/2026')).toBeInTheDocument()
     expect(within(linha).getByText('Apólice')).toBeInTheDocument()
     expect(within(linha).getByText('Porto Seguro')).toBeInTheDocument()
-    await u.click(within(linha).getByRole('button', { name: 'Abrir PDF' }))
+    await u.click(within(linha).getByRole('button', { name: 'Abrir PDF 2026-01-09_Apolice_PortoSeguro.pdf' }))
     expect(a.abrirPdf).toHaveBeenCalledWith(5)
   })
 
@@ -99,7 +99,22 @@ describe('DocumentosCliente', () => {
     const u = userEvent.setup()
     instalar({ abrirPdf: vi.fn().mockRejectedValue(new Error('O arquivo não está mais na pasta.')) })
     render(<DocumentosCliente clienteId={7} />)
-    await u.click(await screen.findByRole('button', { name: 'Abrir PDF' }))
+    await u.click(await screen.findByRole('button', { name: /^Abrir PDF/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('O arquivo não está mais na pasta.')
+  })
+
+  it('o botão de cada linha leva o nome do arquivo e a coluna de ações tem título', async () => {
+    instalar()
+    render(<DocumentosCliente clienteId={7} />)
+    expect(await screen.findByRole('button', { name: 'Abrir PDF 2026-01-09_Apolice_PortoSeguro.pdf' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Ações' })).toBeInTheDocument()
+  })
+
+  it('falha ao carregar os contratos mostra mensagem em português', async () => {
+    const u = userEvent.setup()
+    instalar({ listarContratos: vi.fn().mockRejectedValue(new Error('x')) })
+    render(<DocumentosCliente clienteId={7} />)
+    await u.click(await screen.findByRole('button', { name: 'Anexar PDF' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os contratos.')
   })
 })

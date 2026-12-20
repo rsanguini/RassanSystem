@@ -196,7 +196,7 @@ describe('anexarPdf', () => {
     expect(existsSync(falso)).toBe(true)
   })
 
-  it('aceita extensão .PDF em maiúsculas e link para arquivo; recusa link para pasta', async () => {
+  it('aceita extensão .PDF em maiúsculas; recusa links (para arquivo ou pasta), pasta e arquivo vazio', async () => {
     const id = novo('Maria')
     const maiusc = join(origens, 'X.PDF')
     renameSync(pdf('x.pdf'), maiusc)
@@ -204,14 +204,35 @@ describe('anexarPdf', () => {
     const ln = join(origens, 'ln.pdf')
     const lnDir = join(origens, 'lnd.pdf')
     mkdirSync(join(origens, 'alvo'))
-    try {
-      symlinkSync(pdf('real.pdf'), ln)
-      symlinkSync(join(origens, 'alvo'), lnDir)
-    } catch {
-      return
-    }
-    await anexarPdf(db, raiz, dados(id, ln))
+    symlinkSync(pdf('real.pdf'), ln)
+    symlinkSync(join(origens, 'alvo'), lnDir)
+    await expect(anexarPdf(db, raiz, dados(id, ln))).rejects.toThrow(ValidacaoPdf)
     await expect(anexarPdf(db, raiz, dados(id, lnDir))).rejects.toThrow(ValidacaoPdf)
+    const dir = join(origens, 'dir.pdf')
+    mkdirSync(dir)
+    const vazio = join(origens, 'v.pdf')
+    writeFileSync(vazio, '')
+    await expect(anexarPdf(db, raiz, dados(id, dir))).rejects.toThrow(ValidacaoPdf)
+    await expect(anexarPdf(db, raiz, dados(id, vazio))).rejects.toThrow(ValidacaoPdf)
+    expect(listarDocumentos(db, id)).toHaveLength(1)
+  })
+
+  it('seguradora enorme com acentos e símbolos: salva e o caminho cabe no limite do Windows', async () => {
+    const id = novo('N'.repeat(300))
+    const ct = criarContrato(db, {
+      clienteId: id, produto: 'convenios_saude', seguradora: 'X', fim: '2027-03-01',
+      camposProduto: { operadora: 'Ó'.repeat(200), aniversario: '2027-06-01' }
+    }, HOJE)
+    const longa = 'Seguradora Ção/Ñandú: *?"<>| '.repeat(15)
+    expect(longa.length).toBeGreaterThan(300)
+    const d = await anexarPdf(db, raiz, dados(id, pdf('l.pdf'), { seguradora: longa, contratoId: ct.id, tipo: 'proposta' }))
+    expect(existsSync(caminhoDoDocumento(raiz, d.caminhoRelativo))).toBe(true)
+    const nome = d.caminhoRelativo.split('/').pop()!
+    expect(nome.length).toBeLessThanOrEqual(255)
+    expect(('C:\\Rassan\\Clientes\\' + d.caminhoRelativo.replaceAll('/', '\\')).length).toBeLessThanOrEqual(259)
+    // repetido: sufixos (2), (3) continuam dentro do orçamento
+    const d2 = await anexarPdf(db, raiz, dados(id, pdf('m.pdf'), { seguradora: longa, contratoId: ct.id, tipo: 'proposta' }))
+    expect(('C:\\Rassan\\Clientes\\' + d2.caminhoRelativo.replaceAll('/', '\\')).length).toBeLessThanOrEqual(259)
   })
 
   it('valida tipo, data e cliente em pt-BR', async () => {
@@ -236,5 +257,47 @@ describe('anexarPdf', () => {
     expect(() => caminhoDoDocumento(raiz, 'a/../../x.pdf')).toThrow()
     expect(() => caminhoDoDocumento(raiz, 'C:/Windows/x.pdf')).toThrow()
     expect(() => caminhoDoDocumento(raiz, '/etc/x.pdf')).toThrow()
+  })
+
+  it('erro ao criar o destino (arquivo que não é nosso) não apaga esse arquivo e o erro aparece', async () => {
+    const id = novo('Maria')
+    const alvoDir = join(raiz, 'Maria', 'Geral')
+    const antigo = join(alvoDir, '2026-01-09_Apolice_PortoSeguro.pdf')
+    const erroEperm = Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' })
+    await expect(
+      anexarPdf(db, raiz, dados(id, pdf('n.pdf')), {
+        // simula outro processo que cria o arquivo no meio tempo e o deixa bloqueado para nós
+        abrir: async (alvo) => {
+          mkdirSync(alvoDir, { recursive: true })
+          writeFileSync(alvo, 'ANTIGO')
+          throw erroEperm
+        }
+      })
+    ).rejects.toBe(erroEperm)
+    expect(readFileSync(antigo, 'utf8')).toBe('ANTIGO')
+    expect(listarDocumentos(db, id)).toHaveLength(0)
+  })
+
+  it('cópia parcial criada por esta chamada (tamanho diferente ou falha no meio) é removida', async () => {
+    const id = novo('Maria')
+    const dirG = join(raiz, 'Maria', 'Geral')
+    await expect(
+      anexarPdf(db, raiz, dados(id, pdf('p.pdf', 'conteudo-longo-aqui')), {
+        copiar: async (_origem, fh) => {
+          await fh.write('%PDF')
+        }
+      })
+    ).rejects.toThrow('A cópia do PDF não ficou igual ao original.')
+    expect(readdirSync(dirG)).toEqual([])
+    await expect(
+      anexarPdf(db, raiz, dados(id, pdf('q.pdf')), {
+        copiar: async (_origem, fh) => {
+          await fh.write('%PDF')
+          throw new Error('disco cheio')
+        }
+      })
+    ).rejects.toThrow('disco cheio')
+    expect(readdirSync(dirG)).toEqual([])
+    expect(listarDocumentos(db, id)).toHaveLength(0)
   })
 })

@@ -43,7 +43,10 @@ export function DocumentosCliente({ clienteId }: { clienteId: number }) {
     setSeguradora('')
     setContratoId('')
     setAnexando(true)
-    window.api.listarContratos(clienteId, hojeISO()).then(setContratos).catch(() => setContratos([]))
+    window.api.listarContratos(clienteId, hojeISO()).then(setContratos).catch(() => {
+      setContratos([])
+      setErro('Não foi possível carregar os contratos.')
+    })
   }
 
   async function escolher() {
@@ -92,7 +95,9 @@ export function DocumentosCliente({ clienteId }: { clienteId: number }) {
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 15 }}>
           <thead>
             <tr style={{ textAlign: 'left', color: '#5B6672' }}>
-              <th scope="col">Data</th><th scope="col">Tipo</th><th scope="col">Seguradora</th><th scope="col">Arquivo</th><th scope="col"></th>
+              <th scope="col">Data</th><th scope="col">Tipo</th><th scope="col">Seguradora</th><th scope="col">Arquivo</th><th scope="col">
+                <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>Ações</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -103,7 +108,11 @@ export function DocumentosCliente({ clienteId }: { clienteId: number }) {
                 <td>{d.seguradora ?? ''}</td>
                 <td style={{ wordBreak: 'break-all' }}>{nomeDoArquivo(d.caminhoRelativo)}</td>
                 <td>
-                  <Botao variante="secundario" onClick={() => void abrir(() => window.api.abrirPdf(d.id), 'Não foi possível abrir o PDF.')}>
+                  <Botao
+                    variante="secundario"
+                    aria-label={`Abrir PDF ${nomeDoArquivo(d.caminhoRelativo)}`}
+                    onClick={() => void abrir(() => window.api.abrirPdf(d.id), 'Não foi possível abrir o PDF.')}
+                  >
                     Abrir PDF
                   </Botao>
                 </td>
