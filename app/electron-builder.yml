@@ -1,14 +1,41 @@
 appId: br.com.rassan.sistema
 productName: Sistema Rassan
+copyright: Rassan Seguros
 directories:
   output: dist
+  buildResources: build
+# Só o resultado do build (out/) e as dependências de execução (hoje: better-sqlite3-multiple-ciphers).
+# React e a fonte Inter já vão dentro de out/renderer, por isso ficam em devDependencies.
+# Os dados do cliente NUNCA ficam na pasta de instalação: vivem em C:\Rassan\Dados, Clientes e Backups.
 files:
   - out/**
-win:
-  target: nsis
-nsis:
-  oneClick: false
-  allowToChangeInstallationDirectory: true
+  # código-fonte C e binários de outros sistemas do módulo SQLCipher não são usados no Windows
+  - '!node_modules/better-sqlite3-multiple-ciphers/deps/**'
+  - '!node_modules/better-sqlite3-multiple-ciphers/src/**'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/linux*'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/darwin*'
+  - '!node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-arm64.node'
+# O .node nativo precisa ficar fora do app.asar (npm run smoke:native -- --packaged confere).
 asarUnpack:
   - '**/*.node'
 npmRebuild: true
+# Programa 100% offline: sem atualização automática e sem publicação.
+publish: null
+artifactName: Sistema-Rassan-Instalador-${version}.${ext}
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Sistema Rassan
+  # 1046 = português do Brasil
+  language: '1046'
+  # desinstalar não apaga nada de C:\Rassan (os dados são do cliente)
+  deleteAppDataOnUninstall: false

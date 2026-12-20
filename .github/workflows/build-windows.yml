@@ -1,0 +1,70 @@
+name: Instalador do Windows
+
+# Gera o instalador (.exe) do Sistema Rassan. Só roda quando alguém pede (Actions → Run workflow)
+# ou quando se cria uma tag de versão (v0.1.0, v0.2.0...). Nada é publicado: o instalador fica como
+# "artifact" da execução, para baixar e entregar.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Testes
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Verificar que não há rede (código e pacote)
+        run: npm run check:offline
+
+      - name: Módulo nativo abre banco criptografado (Windows)
+        run: npm run smoke:native
+
+      - name: Gerar instalador
+        run: npm run dist
+
+      - name: Módulo nativo no pacote (app.asar.unpacked, Node)
+        run: node scripts/smoke-native.cjs --packaged dist/win-unpacked/resources
+
+      - name: Módulo nativo no pacote (executável do Electron)
+        shell: pwsh
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        # O .exe é um programa de janela: o PowerShell não espera por ele nem mostra a saída.
+        # Por isso Start-Process -Wait, com a saída indo para arquivos que mostramos depois.
+        run: |
+          $p = Start-Process -FilePath "dist/win-unpacked/Sistema Rassan.exe" `
+            -ArgumentList "scripts/smoke-native.cjs","--packaged","dist/win-unpacked/resources" `
+            -Wait -PassThru -RedirectStandardOutput smoke-out.txt -RedirectStandardError smoke-err.txt
+          Get-Content smoke-out.txt, smoke-err.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "smoke-native falhou no Electron (código $($p.ExitCode))" }
+
+      - name: Guardar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sistema-Rassan-Instalador
+          path: app/dist/Sistema-Rassan-Instalador-*.exe
+          if-no-files-found: error

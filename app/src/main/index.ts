@@ -1,7 +1,20 @@
-import { app, BrowserWindow, Menu } from 'electron'
+import { app, BrowserWindow, Menu, session } from 'electron'
 import { join } from 'path'
 import { registrarIpc } from './ipc'
 import { relogioReal } from './backup'
+import { urlPermitida } from './rede'
+
+/** Defesa extra: nenhuma janela abre outra janela nem carrega ou navega para endereços fora do programa. */
+function bloquearRede(): void {
+  const regra = () => ({ empacotado: app.isPackaged, urlDev: process.env['ELECTRON_RENDERER_URL'] })
+  session.defaultSession.webRequest.onBeforeRequest((d, retorno) => retorno({ cancel: !urlPermitida(d.url, regra()) }))
+  app.on('web-contents-created', (_e, conteudo) => {
+    conteudo.setWindowOpenHandler(() => ({ action: 'deny' }))
+    conteudo.on('will-navigate', (e, url) => {
+      if (!urlPermitida(url, regra())) e.preventDefault()
+    })
+  })
+}
 
 function criarJanela(): void {
   const janela = new BrowserWindow({
@@ -51,6 +64,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
+    bloquearRede()
     criarJanela()
   })
   app.on('window-all-closed', () => app.quit())
