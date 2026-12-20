@@ -15,8 +15,10 @@ export const limparErro = (err: unknown, padrao: string) =>
 function lerPremio(s: string): number | undefined {
   const t = s.trim().replace(/^R\$\s*/, '')
   if (!t) return undefined
-  const n = /,/.test(t) ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t)
-  return n
+  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'))
+  // sem vírgula: "1.500" e "12.500" são milhares (pontos a cada 3 dígitos); "1234.5" segue decimal
+  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''))
+  return Number(t)
 }
 
 export interface FormContratoProps {

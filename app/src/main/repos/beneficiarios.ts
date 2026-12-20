@@ -51,10 +51,13 @@ export function adicionarBeneficiario(db: Db, contratoId: number, b: NovoBenefic
 export function darSaidaBeneficiario(db: Db, id: number, data: string): void {
   if (!dataISOValida(data)) throw new ValidacaoBeneficiario('Data de saída inválida.')
   db.transaction(() => {
-    const l = db.prepare('SELECT contrato_id, nome, saida FROM beneficiarios WHERE id = ?').get(id) as
-      { contrato_id: number; nome: string; saida: string | null } | undefined
+    const l = db.prepare('SELECT contrato_id, nome, entrada, saida FROM beneficiarios WHERE id = ?').get(id) as
+      { contrato_id: number; nome: string; entrada: string | null; saida: string | null } | undefined
     if (!l) throw new ValidacaoBeneficiario('Beneficiário não encontrado.')
     if (l.saida) throw new ValidacaoBeneficiario('Este beneficiário já tem data de saída.')
+    if (l.entrada && data < l.entrada) {
+      throw new ValidacaoBeneficiario('A saída não pode ser antes da entrada.')
+    }
     db.prepare('UPDATE beneficiarios SET saida = ? WHERE id = ?').run(data, id)
     historico(db, l.contrato_id, 'beneficiario_saida', data, l.nome)
   })()

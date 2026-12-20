@@ -200,6 +200,44 @@ describe('beneficiários', () => {
     expect(erro(() => darSaidaBeneficiario(db, 999, '2026-12-02'))).toBeInstanceOf(ValidacaoBeneficiario)
     expect(db.prepare('SELECT COUNT(*) n FROM beneficiarios').get()).toEqual({ n: 1 })
   })
+
+  it('saída antes da entrada é recusada; igual ou depois é aceita', () => {
+    const c = criarContrato(db, saude(), HOJE)
+    adicionarBeneficiario(db, c.id, { nome: 'Ana', entrada: '2026-09-10' }, HOJE)
+    adicionarBeneficiario(db, c.id, { nome: 'Bia', entrada: '2026-09-10' }, HOJE)
+    adicionarBeneficiario(db, c.id, { nome: 'Caio', entrada: '2026-09-10' }, HOJE)
+    const [ana, bia, caio] = ['Ana', 'Bia', 'Caio'].map((n) => listarBeneficiarios(db, c.id).find((b) => b.nome === n)!)
+    const e = erro(() => darSaidaBeneficiario(db, ana.id, '2026-09-09'))
+    expect(e).toBeInstanceOf(ValidacaoBeneficiario)
+    expect(e!.message).toMatch(/saída/i)
+    expect(vidasAtivas(db, c.id)).toBe(3)
+    expect(listarBeneficiarios(db, c.id).find((b) => b.id === ana.id)!.saida).toBeNull()
+    darSaidaBeneficiario(db, bia.id, '2026-09-10')
+    darSaidaBeneficiario(db, caio.id, '2026-12-01')
+    expect(vidasAtivas(db, c.id)).toBe(1)
+  })
+
+  it('entrada inválida é recusada ao adicionar', () => {
+    const c = criarContrato(db, saude(), HOJE)
+    expect(erro(() => adicionarBeneficiario(db, c.id, { nome: 'X', entrada: '2026-02-30' }, HOJE))).toBeInstanceOf(ValidacaoBeneficiario)
+    expect(vidasAtivas(db, c.id)).toBe(0)
+  })
+})
+
+describe('datas e prêmio no repo', () => {
+  it('ano bissexto: 2028-02-29 aceito; 2100-02-29 e 2027-02-29 recusados', () => {
+    expect(criarContrato(db, auto({ fim: '2028-02-29' }), HOJE).fim).toBe('2028-02-29')
+    for (const fim of ['2100-02-29', '2027-02-29']) {
+      expect(erro(() => criarContrato(db, auto({ fim }), HOJE))).toBeInstanceOf(ValidacaoContrato)
+    }
+  })
+
+  it('prêmio NaN, Infinity e negativo são recusados; zero é aceito', () => {
+    for (const premio of [NaN, Infinity, -0.01]) {
+      expect(erro(() => criarContrato(db, auto({ premio }), HOJE))).toBeInstanceOf(ValidacaoContrato)
+    }
+    expect(criarContrato(db, auto({ premio: 0 }), HOJE).premio).toBe(0)
+  })
 })
 
 describe('listarContratos', () => {
