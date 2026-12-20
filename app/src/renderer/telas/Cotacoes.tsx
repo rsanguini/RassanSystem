@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { dataBR } from '@/shared/data'
-import { somarDias } from '@/shared/dominio'
+import { DIAS_RETORNO_PADRAO, somarDias } from '@/shared/dominio'
 import {
   ETAPAS, ORIGENS_COTACAO, PRODUTOS, type Documento, type Etapa, type ItemCotacao, type OrigemCotacao,
   type Produto, type ResumoCliente
@@ -185,6 +185,7 @@ function Cartao({ item, recarga, aoAvancar, aoAbrir, aoErro }: {
   const aberta = ABERTAS.includes(item.etapa)
   const proxima = PROXIMA[item.etapa]
   const nome = item.clienteNome
+  const quem = `${nome}, ${rotuloProduto(item.produto)}`
 
   useEffect(() => {
     let ativo = true
@@ -229,7 +230,7 @@ function Cartao({ item, recarga, aoAvancar, aoAbrir, aoErro }: {
             const arq = nomeDoArquivo(d.caminhoRelativo)
             return (
               <li key={d.id}>
-                <button type="button" aria-label={`Abrir PDF ${arq} (${nome})`} onClick={() => void abrirPdf(d)} style={linkPdf}>
+                <button type="button" aria-label={`Abrir PDF ${arq} — ${quem}`} onClick={() => void abrirPdf(d)} style={linkPdf}>
                   Abrir PDF · {arq}
                 </button>
               </li>
@@ -240,18 +241,18 @@ function Cartao({ item, recarga, aoAvancar, aoAbrir, aoErro }: {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
         {aberta && proxima && (
-          <Botao aria-label={`${proxima.rotulo} (${nome})`} style={botaoCartao} onClick={() => aoAvancar(proxima.etapa)}>{proxima.rotulo}</Botao>
+          <Botao aria-label={`${proxima.rotulo} — ${quem}`} style={botaoCartao} onClick={() => aoAvancar(proxima.etapa)}>{proxima.rotulo}</Botao>
         )}
         {aberta && (
-          <Botao variante="secundario" aria-label={`Fechar cotação (${nome})`} style={botaoCartao} onClick={() => aoAbrir('fechar')}>Fechar cotação</Botao>
+          <Botao variante="secundario" aria-label={`Fechar cotação — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('fechar')}>Fechar cotação</Botao>
         )}
         {aberta && (
-          <Botao variante="secundario" aria-label={`Marcar como perdida (${nome})`} style={botaoCartao} onClick={() => aoAbrir('perdida')}>Perdida</Botao>
+          <Botao variante="secundario" aria-label={`Marcar como perdida — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('perdida')}>Perdida</Botao>
         )}
         {aberta && (
-          <Botao variante="secundario" aria-label={`Alterar retorno (${nome})`} style={botaoCartao} onClick={() => aoAbrir('retorno')}>Alterar retorno</Botao>
+          <Botao variante="secundario" aria-label={`Alterar retorno — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('retorno')}>Alterar retorno</Botao>
         )}
-        <Botao variante="secundario" aria-label={`Anexar PDF (${nome})`} style={botaoCartao} onClick={() => aoAbrir('pdf')}>Anexar PDF</Botao>
+        {aberta && <Botao variante="secundario" aria-label={`Anexar PDF — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('pdf')}>Anexar PDF</Botao>}
       </div>
     </article>
   )
@@ -331,7 +332,7 @@ function MarcarPerdida({ item, aoFechar, aoConfirmar }: { item: ItemCotacao; aoF
 }
 
 function AlterarRetorno({ item, hoje, aoFechar, aoSalvar }: { item: ItemCotacao; hoje: string; aoFechar: () => void; aoSalvar: () => void }) {
-  const [data, setData] = useState(item.retornarEm ?? somarDias(hoje, 3))
+  const [data, setData] = useState(item.retornarEm ?? somarDias(hoje, DIAS_RETORNO_PADRAO))
   const [erro, setErro] = useState('')
   async function salvar() {
     setErro('')
@@ -368,7 +369,7 @@ function NovaCotacao({ hoje, aoFechar, aoCriar }: { hoje: string; aoFechar: () =
   const [cliente, setCliente] = useState<ResumoCliente | null>(null)
   const [produto, setProduto] = useState<Produto>('automovel')
   const [origem, setOrigem] = useState<OrigemCotacao>('whatsapp')
-  const [retorno, setRetorno] = useState(somarDias(hoje, 3))
+  const [retorno, setRetorno] = useState(somarDias(hoje, DIAS_RETORNO_PADRAO))
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const pedido = useRef(0)

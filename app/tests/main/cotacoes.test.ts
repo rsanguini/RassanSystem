@@ -116,6 +116,16 @@ describe('mudarEtapa', () => {
   })
 })
 
+describe('cliente na Lixeira', () => {
+  it('mudarEtapa e alterarRetorno recusam cotação de cliente na Lixeira', () => {
+    const c = cot()
+    moverParaLixeira(db, clienteId, HOJE)
+    expect(erro(() => mudarEtapa(db, c.id, 'enviada'))?.message).toMatch(/Lixeira/)
+    expect(erro(() => mudarEtapa(db, c.id, 'perdida', 'x'))?.message).toMatch(/Lixeira/)
+    expect(erro(() => alterarRetorno(db, c.id, '2027-01-15'))?.message).toMatch(/Lixeira/)
+  })
+})
+
 describe('alterarRetorno', () => {
   it('muda a data de uma cotação aberta, recusa data inválida e cotação encerrada', () => {
     const c = cot()
@@ -203,21 +213,24 @@ describe('listarCotacoes', () => {
     expect(m.get(perd.id)!.atrasada).toBe(false)
   })
 
-  it('ordena: abertas por retorno (sem data por último) e criação; fechada/perdida mais recentes primeiro', () => {
-    const a = cot({ retornarEm: '2027-01-10' })
-    const b = cot({ retornarEm: '2027-01-05' })
-    const c = cot({ retornarEm: '2027-01-05' })
-    const semData = db.prepare("INSERT INTO cotacoes (cliente_id, produto, origem, criado_em) VALUES (?, 'celular', 'instagram', ?)").run(clienteId, HOJE)
-    const p1 = cot()
-    const p2 = cot()
-    mudarEtapa(db, p1.id, 'perdida', 'x')
-    mudarEtapa(db, p2.id, 'perdida', 'y')
+  it('ordena abertas e encerradas, cada grupo com a sua regra, mesmo intercaladas', () => {
+    const ins = (etapa: string, retorno: string | null, criado: string) =>
+      Number(db.prepare('INSERT INTO cotacoes (cliente_id, produto, origem, etapa, retornar_em, motivo_perda, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(clienteId, 'automovel', 'whatsapp', etapa, retorno, etapa === 'perdida' ? 'x' : null, criado).lastInsertRowid)
+    // ordem de inserção propositalmente fora da ordem esperada, abertas e encerradas misturadas
+    const D = ins('nova', '2027-01-02', '2026-12-05')
+    const C = ins('perdida', '2026-12-30', '2026-12-03')
+    const B = ins('enviada', '2027-01-02', '2026-12-02')
+    const N = ins('aguardando', null, '2026-12-04')
+    const A = ins('nova', '2027-01-01', '2026-12-01')
+    const F = ins('fechada', null, '2026-12-06')
+    const E = ins('nova', '2027-01-02', '2026-12-02') // mesmo retorno e criação de B: desempata pelo id
+    const G = ins('perdida', null, '2026-12-06') // mesma criação de F: id maior primeiro
     const lista = listarCotacoes(db, HOJE)
-    const abertas = lista.filter((i) => i.etapa === 'nova').map((i) => i.id)
-    expect(abertas.slice(0, 3)).toEqual([b.id, c.id, abertas[2]]) // b e c no mesmo dia: pela criação
-    expect(abertas).toEqual(expect.arrayContaining([a.id, Number(semData.lastInsertRowid)]))
-    expect(abertas[abertas.length - 1]).toBe(Number(semData.lastInsertRowid))
-    expect(lista.filter((i) => i.etapa === 'perdida').map((i) => i.id)).toEqual([p2.id, p1.id])
+    const abertas = lista.filter((i) => ['nova', 'enviada', 'aguardando'].includes(i.etapa)).map((i) => i.id)
+    const encerradas = lista.filter((i) => i.etapa === 'fechada' || i.etapa === 'perdida').map((i) => i.id)
+    expect(abertas).toEqual([A, B, E, D, N])
+    expect(encerradas).toEqual([G, F, C])
   })
 
   it('exclui clientes na Lixeira', () => {
@@ -247,6 +260,22 @@ describe('anexarPdf com cotacaoId', () => {
     await expect(anexarPdf(db, raiz, { ...base, clienteId, cotacaoId: 9999 })).rejects.toThrow(/Cotação não encontrada/)
     await expect(anexarPdf(db, raiz, { ...base, clienteId, cotacaoId: c.id, contratoId: 1 })).rejects.toThrow()
     expect(listarDocumentos(db, clienteId)).toHaveLength(0)
+  })
+})
+
+describe('anexarPdf em cotação encerrada', () => {
+  it('só anexa enquanto a cotação está aberta', async () => {
+    const base = () => ({ clienteId, origem: pdf('z.pdf'), tipo: 'cotacao' as const, data: HOJE, seguradora: 'P' })
+    const perdida = cot()
+    mudarEtapa(db, perdida.id, 'perdida', 'x')
+    const fechada = cot()
+    fecharCotacao(db, fechada.id, contratoDe(), HOJE)
+    await expect(anexarPdf(db, raiz, { ...base(), cotacaoId: perdida.id })).rejects.toThrow('Esta cotação já foi encerrada.')
+    await expect(anexarPdf(db, raiz, { ...base(), cotacaoId: fechada.id })).rejects.toThrow('Esta cotação já foi encerrada.')
+    expect(listarDocumentos(db, clienteId)).toHaveLength(0)
+    const aberta = cot()
+    mudarEtapa(db, aberta.id, 'aguardando')
+    await expect(anexarPdf(db, raiz, { ...base(), cotacaoId: aberta.id })).resolves.toMatchObject({ cotacaoId: aberta.id })
   })
 })
 

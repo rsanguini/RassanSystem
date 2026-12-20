@@ -1,14 +1,12 @@
 import type { Db } from '../banco'
 import { dataISOValida } from '@/shared/data'
-import { somarDias } from '@/shared/dominio'
+import { DIAS_RETORNO_PADRAO, somarDias } from '@/shared/dominio'
 import {
   ETAPAS, ORIGENS_COTACAO, PRODUTOS, type Contrato, type Cotacao, type Etapa, type ItemCotacao, type NovaCotacao,
   type NovoContrato, type OrigemCotacao, type Produto
 } from '@/shared/tipos'
 import { criarContrato, obterContrato } from './contratos'
 
-/** Dias até o primeiro retorno ao cliente, quando a tela não informa a data. */
-export const DIAS_RETORNO_PADRAO = 3
 const ABERTAS: Etapa[] = ['nova', 'enviada', 'aguardando']
 
 export class ValidacaoCotacao extends Error {
@@ -77,7 +75,9 @@ export function mudarEtapa(db: Db, id: number, etapa: Etapa, motivo?: string): v
   const m = (motivo ?? '').trim()
   if (etapa === 'perdida' && !m) throw new ValidacaoCotacao('Informe o motivo da perda.')
   db.transaction(() => {
-    exigirAberta(obter(db, id))
+    const c = obter(db, id)
+    exigirAberta(c)
+    exigirClienteAtivo(db, c.clienteId)
     db.prepare('UPDATE cotacoes SET etapa = ?, motivo_perda = ? WHERE id = ?').run(etapa, etapa === 'perdida' ? m : null, id)
   })()
 }
@@ -85,7 +85,9 @@ export function mudarEtapa(db: Db, id: number, etapa: Etapa, motivo?: string): v
 export function alterarRetorno(db: Db, id: number, retornarEm: string): void {
   if (!dataISOValida(retornarEm)) throw new ValidacaoCotacao('Retornar em: data inválida.')
   db.transaction(() => {
-    exigirAberta(obter(db, id))
+    const c = obter(db, id)
+    exigirAberta(c)
+    exigirClienteAtivo(db, c.clienteId)
     db.prepare('UPDATE cotacoes SET retornar_em = ? WHERE id = ?').run(retornarEm, id)
   })()
 }
@@ -121,18 +123,17 @@ export function listarCotacoes(db: Db, hoje: string): ItemCotacao[] {
     const c = paraCotacao(l)
     return { ...c, clienteNome: l.cliente_nome, atrasada: ABERTAS.includes(c.etapa) && c.retornarEm !== null && c.retornarEm < hoje }
   })
-  const aberta = (i: ItemCotacao) => ABERTAS.includes(i.etapa)
-  return itens.sort((a, b) => {
-    if (aberta(a) && aberta(b)) {
-      if (a.retornarEm !== b.retornarEm) {
-        if (a.retornarEm === null) return 1
-        if (b.retornarEm === null) return -1
-        return a.retornarEm < b.retornarEm ? -1 : 1
-      }
-      return a.criadoEm.localeCompare(b.criadoEm) || a.id - b.id
+  const abertas = itens.filter((i) => ABERTAS.includes(i.etapa)).sort((a, b) => {
+    if (a.retornarEm !== b.retornarEm) {
+      if (a.retornarEm === null) return 1
+      if (b.retornarEm === null) return -1
+      return a.retornarEm < b.retornarEm ? -1 : 1
     }
-    return b.criadoEm.localeCompare(a.criadoEm) || b.id - a.id
+    return a.criadoEm.localeCompare(b.criadoEm) || a.id - b.id
   })
+  const encerradas = itens.filter((i) => !ABERTAS.includes(i.etapa))
+    .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm) || b.id - a.id)
+  return [...abertas, ...encerradas]
 }
 
 export { listarDocumentosCotacao } from './documentos'

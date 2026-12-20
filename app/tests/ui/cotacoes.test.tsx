@@ -82,9 +82,9 @@ describe('Cotacoes: quadro', () => {
     const a = instalar([q({ id: 1 }), q({ id: 2, clienteNome: 'Bia', etapa: 'aguardando' })])
     render(<Cotacoes />)
     await screen.findByText('Ana')
-    expect(screen.queryByRole('button', { name: /Marcar como aguardando \(Bia\)/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Marcar como enviada \(Bia\)/ })).not.toBeInTheDocument()
-    await u.click(screen.getByRole('button', { name: 'Marcar como enviada (Ana)' }))
+    expect(screen.queryByRole('button', { name: /Marcar como aguardando — Bia/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Marcar como enviada — Bia/ })).not.toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'Marcar como enviada — Ana, Automóvel' }))
     expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(1, 'enviada')
     await waitFor(() => expect(a.listarCotacoes).toHaveBeenCalledTimes(2))
   })
@@ -93,7 +93,7 @@ describe('Cotacoes: quadro', () => {
     const u = userEvent.setup()
     const a = instalar([q({ id: 3, etapa: 'enviada' })])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como aguardando (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Marcar como aguardando — Ana, Automóvel' }))
     expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(3, 'aguardando')
   })
 
@@ -121,7 +121,7 @@ describe('Cotacoes: perdida', () => {
     const u = userEvent.setup()
     const a = instalar([q({ id: 8 })])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida — Ana, Automóvel' }))
     const dlg = screen.getByRole('alertdialog')
     const sim = within(dlg).getByRole('button', { name: 'Sim, marcar como perdida' })
     expect(sim).toBeDisabled()
@@ -138,7 +138,7 @@ describe('Cotacoes: perdida', () => {
     const u = userEvent.setup()
     const a = instalar([q()])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida — Ana, Automóvel' }))
     await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
     expect(a.mudarEtapaCotacao).not.toHaveBeenCalled()
   })
@@ -147,7 +147,7 @@ describe('Cotacoes: perdida', () => {
     const u = userEvent.setup()
     instalar([q()], { mudarEtapaCotacao: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:mudarEtapaCotacao': ValidacaoCotacao: Esta cotação já está encerrada.")) })
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida — Ana, Automóvel' }))
     const dlg = screen.getByRole('alertdialog')
     await u.type(within(dlg).getByLabelText('Motivo da perda'), 'x')
     await u.click(within(dlg).getByRole('button', { name: 'Sim, marcar como perdida' }))
@@ -160,7 +160,7 @@ describe('Cotacoes: fechar', () => {
     const u = userEvent.setup()
     const a = instalar([q({ id: 6, produto: 'celular' })])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Fechar cotação (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Fechar cotação — Ana, Celular' }))
     const form = screen.getByRole('form', { name: 'Fechar cotação de Ana' })
     const produto = within(form).getByLabelText('Produto') as HTMLSelectElement
     expect(produto.value).toBe('celular')
@@ -183,7 +183,7 @@ describe('Cotacoes: fechar', () => {
     const u = userEvent.setup()
     const a = instalar([q()])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Fechar cotação (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Fechar cotação — Ana, Automóvel' }))
     await u.keyboard('{Escape}')
     expect(screen.queryByRole('form', { name: 'Fechar cotação de Ana' })).not.toBeInTheDocument()
     expect(a.fecharCotacao).not.toHaveBeenCalled()
@@ -195,7 +195,7 @@ describe('Cotacoes: PDFs', () => {
     const u = userEvent.setup()
     const a = instalar([q({ id: 1 })], { listarDocumentosCotacao: vi.fn().mockResolvedValue([doc]) })
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Abrir PDF 2026-12-19_Cotacao_Porto.pdf (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Abrir PDF 2026-12-19_Cotacao_Porto.pdf — Ana, Automóvel' }))
     expect(a.listarDocumentosCotacao).toHaveBeenCalledWith(1)
     expect(a.abrirPdf).toHaveBeenCalledWith(77)
   })
@@ -204,7 +204,7 @@ describe('Cotacoes: PDFs', () => {
     const u = userEvent.setup()
     const a = instalar([q({ id: 1 })])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Anexar PDF (Ana)' }))
+    await u.click(await screen.findByRole('button', { name: 'Anexar PDF — Ana, Automóvel' }))
     const dlg = screen.getByRole('dialog', { name: 'Anexar PDF à cotação de Ana' })
     expect((within(dlg).getByLabelText('Tipo') as HTMLSelectElement).value).toBe('cotacao')
     expect(within(dlg).queryByLabelText(/Contrato/)).not.toBeInTheDocument()
@@ -246,9 +246,26 @@ describe('Cotacoes: acessibilidade e toque', () => {
     await screen.findByText('Bia')
     for (const n of ['Ana', 'Bia']) {
       for (const r of ['Marcar como enviada', 'Fechar cotação', 'Marcar como perdida', 'Anexar PDF', 'Alterar retorno']) {
-        expect(screen.getByRole('button', { name: `${r} (${n})` })).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: `${r} — ${n}, Automóvel` })).toBeInTheDocument()
       }
     }
+  })
+
+  it('duas cotações do mesmo cliente têm botões distintos pelo produto', async () => {
+    const u = userEvent.setup()
+    const a = instalar([q({ id: 1, produto: 'automovel' }), q({ id: 2, produto: 'vida' })])
+    render(<Cotacoes />)
+    await screen.findAllByText('Ana')
+    await u.click(screen.getByRole('button', { name: 'Marcar como enviada — Ana, Vida' }))
+    expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(2, 'enviada')
+    expect(screen.getByRole('button', { name: 'Marcar como enviada — Ana, Automóvel' })).toBeInTheDocument()
+  })
+
+  it('cartões fechada/perdida não têm "Anexar PDF"', async () => {
+    instalar([q({ id: 4, etapa: 'fechada', contratoId: 9 }), q({ id: 5, clienteNome: 'Edu', etapa: 'perdida', motivoPerda: 'x' })])
+    render(<Cotacoes />)
+    await screen.findByText('Edu')
+    expect(screen.queryByRole('button', { name: /Anexar PDF/ })).not.toBeInTheDocument()
   })
 
   it('todos os botões e campos têm 44 px ou mais e texto de 15 px ou mais', async () => {

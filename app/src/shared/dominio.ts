@@ -26,6 +26,9 @@ export function somarUmAno(iso: string): string {
   return `${p(ano, 4)}-${p(m)}-${p(dia)}`
 }
 
+/** Dias até o primeiro retorno ao cliente numa cotação nova, quando a data não é informada. */
+export const DIAS_RETORNO_PADRAO = 3
+
 /** Soma (ou subtrai, se negativo) dias a uma data ISO, sem fuso: cruza mês, ano e fevereiro bissexto. */
 export function somarDias(iso: string, dias: number): string {
   const [a, m, d] = iso.split('-').map(Number)

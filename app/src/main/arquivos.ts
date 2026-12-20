@@ -101,8 +101,9 @@ export function pastaDoCliente(db: Db, raizClientes: string, clienteId: number):
 function nomeSubpasta(db: Db, o: NovoDocumento): string {
   if (o.cotacaoId !== undefined) {
     if (o.contratoId !== undefined) throw new ValidacaoPdf('Um PDF não pode ser de cotação e de contrato ao mesmo tempo.')
-    const q = db.prepare('SELECT cliente_id FROM cotacoes WHERE id = ?').get(o.cotacaoId) as { cliente_id: number } | undefined
+    const q = db.prepare('SELECT cliente_id, etapa FROM cotacoes WHERE id = ?').get(o.cotacaoId) as { cliente_id: number; etapa: string } | undefined
     if (!q || q.cliente_id !== o.clienteId) throw new ValidacaoPdf('Cotação não encontrada para este cliente.')
+    if (!['nova', 'enviada', 'aguardando'].includes(q.etapa)) throw new ValidacaoPdf('Esta cotação já foi encerrada.')
     return 'Cotações'
   }
   if (o.contratoId === undefined) return o.tipo === 'cotacao' ? 'Cotações' : 'Geral'
