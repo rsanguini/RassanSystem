@@ -280,3 +280,33 @@ export interface NovoDocumento {
   data: string
   seguradora: string
 }
+
+// ---- Importação das pastas antigas ----
+export interface PdfParaImportar {
+  /** caminho do PDF na pasta antiga (só leitura; o arquivo é copiado, nunca movido) */
+  origem: string
+  tipo: Extract<TipoDocumento, 'cotacao' | 'boleto'>
+}
+
+export interface ClienteParaImportar {
+  nome: string
+  pdfs: PdfParaImportar[]
+}
+
+export interface PlanoImportacao {
+  clientes: ClienteParaImportar[]
+  /** caminhos que não serão importados (não é PDF, atalho, solto na raiz, fundo demais, ilegível) */
+  ignorados: string[]
+}
+
+export interface ResultadoImportacao {
+  /** clientes novos criados */
+  clientes: number
+  /** PDFs copiados e registrados */
+  pdfs: number
+  /** PDFs que já estavam no cliente (mesmo conteúdo) e por isso não foram copiados de novo */
+  repetidos: number
+  /** nomes de clientes que estão na Lixeira: ficaram de fora (nada foi restaurado nem criado para eles) */
+  naLixeira: string[]
+  falhas: { origem: string; motivo: string }[]
+}

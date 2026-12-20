@@ -7,8 +7,10 @@ export type ItemMenu =
   | 'cancelamentos'
   | 'lixeira'
   | 'config'
+  /** tela aberta por Configurações; não tem item próprio no menu (o menu mostra Configurações) */
+  | 'importar'
 
-export const ITENS_MENU: { id: ItemMenu; rotulo: string; icone: string }[] = [
+export const ITENS_MENU: { id: Exclude<ItemMenu, 'importar'>; rotulo: string; icone: string }[] = [
   { id: 'inicio', rotulo: 'Início', icone: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
   { id: 'clientes', rotulo: 'Clientes', icone: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8' },
   { id: 'cotacoes', rotulo: 'Cotações', icone: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8' },
@@ -28,7 +30,7 @@ export function Menu({ atual, aoSelecionar }: MenuProps) {
   return (
     <nav aria-label="Menu principal" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
       {ITENS_MENU.map((item) => {
-        const ativo = item.id === atual
+        const ativo = item.id === atual || (item.id === 'config' && atual === 'importar')
         return (
           <button
             key={item.id}

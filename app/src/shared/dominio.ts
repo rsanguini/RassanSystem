@@ -129,3 +129,8 @@ export function nomeUnico(nome: string, existentes: string[]): string {
     if (!usados.has(candidato.toLowerCase())) return candidato
   }
 }
+
+/** Chave para comparar nomes de clientes: sem acento, sem caixa, sem espaços nas pontas nem repetidos. */
+export function nomeNormalizado(nome: string): string {
+  return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+}

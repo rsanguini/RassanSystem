@@ -39,9 +39,10 @@ function descreverResultado(r: ResultadoBackup): string[] {
 
 export interface ConfiguracoesProps {
   aoAbrirLixeira?: () => void
+  aoAbrirImportar?: () => void
 }
 
-export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
+export function Configuracoes({ aoAbrirLixeira, aoAbrirImportar }: ConfiguracoesProps) {
   const [estado, setEstado] = useState<EstadoBackup | null>(null)
   const [fazendo, setFazendo] = useState(false)
   const [resultado, setResultado] = useState<string[] | null>(null)
@@ -228,6 +229,21 @@ export function Configuracoes({ aoAbrirLixeira }: ConfiguracoesProps) {
           </>
         )}
       </div>
+
+      {aoAbrirImportar && (
+        <div style={cartao}>
+          <h2 style={{ margin: 0, fontSize: 22, color: '#004182' }}>Importar pastas antigas</h2>
+          <p style={{ margin: 0 }}>
+            Traz os PDFs das pastas antigas (Orçamentos e Boletos) para o sistema. Só copia: os originais não são mexidos.
+            Faça isso só depois de testar o backup e a restauração.
+          </p>
+          <div style={linhaBotoes}>
+            <Botao variante="secundario" onClick={aoAbrirImportar} aria-label="Importar pastas antigas">
+              Importar pastas antigas
+            </Botao>
+          </div>
+        </div>
+      )}
 
       <Confirmar
         aberto={confirmando && !!itemEscolhido}

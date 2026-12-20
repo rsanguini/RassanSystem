@@ -55,7 +55,10 @@ const api: Api = {
   listarBackups: chamar('listarBackups') as Api['listarBackups'],
   restaurarBackup: chamar('restaurarBackup') as Api['restaurarBackup'],
   listarBackupsSemBanco: chamar('listarBackupsSemBanco') as Api['listarBackupsSemBanco'],
-  restaurarSemBanco: chamar('restaurarSemBanco') as Api['restaurarSemBanco']
+  restaurarSemBanco: chamar('restaurarSemBanco') as Api['restaurarSemBanco'],
+  escolherPastaImportacao: chamar('escolherPastaImportacao') as Api['escolherPastaImportacao'],
+  analisarImportacao: chamar('analisarImportacao') as Api['analisarImportacao'],
+  executarImportacao: chamar('executarImportacao') as Api['executarImportacao']
 }
 
 contextBridge.exposeInMainWorld('api', api)

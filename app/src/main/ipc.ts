@@ -16,6 +16,7 @@ import { alterarRetorno, criarCotacao, fecharCotacao, listarCotacoes, mudarEtapa
 import {
   abrirSinistro, listarCancelados, listarSinistros, listarSinistrosDoContrato, mudarSituacaoSinistro
 } from './repos/sinistros'
+import { criarSessaoImportacao } from './importador'
 import { listarLixeira, moverParaLixeira, restaurarCliente } from './repos/lixeira'
 
 export const CANAIS: (keyof Api)[] = [
@@ -30,7 +31,8 @@ export const CANAIS: (keyof Api)[] = [
   'abrirSinistro', 'mudarSituacaoSinistro', 'listarSinistros', 'listarSinistrosDoContrato', 'listarDocumentosSinistro',
   'listarCancelados',
   'obterEstadoBackup', 'fazerBackupAgora', 'escolherPastaExterna', 'removerPastaExterna', 'listarBackups', 'restaurarBackup',
-  'listarBackupsSemBanco', 'restaurarSemBanco'
+  'listarBackupsSemBanco', 'restaurarSemBanco',
+  'escolherPastaImportacao', 'analisarImportacao', 'executarImportacao'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto) e o de backup. */
@@ -40,6 +42,7 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     acesso, raizDados: RAIZ_DADOS, raizClientes: RAIZ_CLIENTES, pastaBackups: RAIZ_BACKUPS, agora: () => agoraLocal()
   })
   const db = () => acesso.obterDb()
+  const importacao = criarSessaoImportacao({ db, raizClientes: RAIZ_CLIENTES })
   // Só se anexa um caminho que a caixa de diálogo acabou de devolver (o renderer não escolhe caminhos sozinho).
   const escolhidos = new Set<string>()
   async function abrir(caminho: string): Promise<void> {
@@ -117,6 +120,25 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
       // não exercitado nos testes (sem Electron): reinicia para abrir o banco restaurado
       app.relaunch()
       app.exit(0)
+    },
+    // importação das pastas antigas: como os canais de backup, recusam antes de entrar (nem abrem a caixa de diálogo)
+    escolherPastaImportacao: async (qual) => {
+      backup.exigirAberto()
+      if (qual !== 'orcamentos' && qual !== 'boletos') throw new Error('Pasta desconhecida.')
+      const r = await dialog.showOpenDialog({
+        title: qual === 'orcamentos' ? 'Escolher a pasta Orçamentos' : 'Escolher a pasta Boletos', properties: ['openDirectory']
+      })
+      if (r.canceled || r.filePaths.length === 0) return null
+      importacao.definirPasta(qual, r.filePaths[0])
+      return r.filePaths[0]
+    },
+    analisarImportacao: async () => {
+      backup.exigirAberto()
+      return importacao.analisar()
+    },
+    executarImportacao: async (token) => {
+      backup.exigirAberto()
+      return importacao.executar(token)
     },
     // tela de entrada (banco ausente/estragado): recusam se o banco já estiver aberto
     listarBackupsSemBanco: async () => backup.listarSemBanco(),

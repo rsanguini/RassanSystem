@@ -5,6 +5,7 @@ import { Cancelamentos } from './telas/Cancelamentos'
 import { Clientes } from './telas/Clientes'
 import { Configuracoes } from './telas/Configuracoes'
 import { Cotacoes } from './telas/Cotacoes'
+import { Importar } from './telas/Importar'
 import { Inicio } from './telas/Inicio'
 import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
@@ -22,7 +23,7 @@ function Shell() {
   const [faixa, setFaixa] = useState<FiltroFaixa>('todas')
   const [clienteAberto, setClienteAberto] = useState<number | null>(null)
   const ir = (item: ItemMenu) => { setAtual(item); setVersao((v) => v + 1) }
-  const titulo = ITENS_MENU.find((i) => i.id === atual)!.rotulo
+  const titulo = atual === 'importar' ? 'Importar pastas antigas' : ITENS_MENU.find((i) => i.id === atual)!.rotulo
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', minHeight: '100%', background: '#F6F4F0' }}>
       <aside
@@ -70,8 +71,10 @@ function Shell() {
             <Cancelamentos aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
           ) : atual === 'lixeira' ? (
             <Lixeira />
+          ) : atual === 'importar' ? (
+            <Importar />
           ) : (
-            <Configuracoes aoAbrirLixeira={() => ir('lixeira')} />
+            <Configuracoes aoAbrirLixeira={() => ir('lixeira')} aoAbrirImportar={() => ir('importar')} />
           )}
         </div>
       </main>

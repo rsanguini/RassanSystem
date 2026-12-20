@@ -1,6 +1,6 @@
 import type {
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, ResumoCliente, SituacaoRenovacao
+  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, PlanoImportacao, ResultadoImportacao, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
@@ -151,4 +151,12 @@ export interface Api {
   listarBackupsSemBanco(): Promise<ListaSemBanco>
   /** Desbloqueia com senha ou código, guarda o estado atual, restaura e reinicia (não volta se der certo). */
   restaurarSemBanco(id: string, segredo: SegredoAcesso): Promise<ResultadoRestaurarSemBanco>
+  // Importação das pastas antigas (só depois de entrar). As pastas vêm da caixa de diálogo do main; o renderer
+  // nunca manda caminhos: só recebe o plano para conferir e devolve o código da conferência para executar.
+  /** Abre a caixa de escolher pasta. Devolve o caminho (só para mostrar) ou null se cancelou. */
+  escolherPastaImportacao(qual: 'orcamentos' | 'boletos'): Promise<string | null>
+  /** Lê as duas pastas escolhidas (sem alterar nada) e devolve o plano e o código da conferência (uso único). */
+  analisarImportacao(): Promise<{ token: string; plano: PlanoImportacao }>
+  /** Copia os PDFs do plano conferido. Recusa se o código não for o da última conferência ou se as pastas mudaram. */
+  executarImportacao(token: string): Promise<ResultadoImportacao>
 }
