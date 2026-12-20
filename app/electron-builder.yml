@@ -1,0 +1,11 @@
+appId: br.com.rassan.sistema
+productName: Sistema Rassan
+directories:
+  output: dist
+files:
+  - out/**
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
