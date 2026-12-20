@@ -6,6 +6,7 @@ import {
   abrirComCodigo,
   trocarSenha,
   SenhaIncorreta,
+  ArquivoChavesInvalido,
   CodigoIncorreto
 } from '@/main/cripto'
 
@@ -29,7 +30,6 @@ describe('cripto', () => {
     buf[buf.length - 20] ^= 1
     const adulterado = { ...arquivo, chaveMestraPorSenha: buf.toString('base64') }
     expect(() => abrirComSenha(adulterado, SENHA)).toThrow(SenhaIncorreta)
-    expect(() => abrirComSenha({ ...arquivo, chaveMestraPorSenha: 'xx' }, SENHA)).toThrow(SenhaIncorreta)
   })
 
   it('código de recuperação: 5 grupos de 5 sem 0O1I', () => {
@@ -89,5 +89,35 @@ describe('cripto', () => {
     expect(a.chaveMestra.equals(b.chaveMestra)).toBe(false)
     expect(a.codigoRecuperacao).not.toBe(b.codigoRecuperacao)
     expect(a.arquivo.salSenha).not.toBe(b.arquivo.salSenha)
+  })
+
+  it('arquivo malformado lança ArquivoChavesInvalido', () => {
+    const { arquivo } = criarChaves(SENHA)
+    const ruins: unknown[] = [
+      { ...arquivo, salSenha: undefined },
+      { ...arquivo, salSenha: 123 },
+      { ...arquivo, chaveMestraPorSenha: undefined },
+      { ...arquivo, chaveMestraPorSenha: 'xx' },
+      { ...arquivo, chaveMestraPorSenha: '!!!!' },
+      { ...arquivo, salSenha: 'AAAA' },
+      { ...arquivo, versao: 2 },
+      { ...arquivo, versao: undefined },
+      null
+    ]
+    for (const r of ruins) {
+      expect(() => abrirComSenha(r as never, SENHA)).toThrow(ArquivoChavesInvalido)
+    }
+    expect(() => abrirComCodigo({ ...arquivo, salCodigo: undefined } as never, 'AAAAA')).toThrow(ArquivoChavesInvalido)
+    expect(() => abrirComCodigo({ ...arquivo, chaveMestraPorCodigo: 'xx' }, 'AAAAA')).toThrow(ArquivoChavesInvalido)
+    expect(() => abrirComCodigo({ ...arquivo, versao: 2 } as never, 'AAAAA')).toThrow(ArquivoChavesInvalido)
+    expect(new ArquivoChavesInvalido().message).toBe(
+      'O arquivo de chaves está corrompido. Use o código de recuperação ou restaure um backup.'
+    )
+  })
+
+  it('trocarSenha rejeita chave mestra que não tem 32 bytes', () => {
+    const { arquivo } = criarChaves(SENHA)
+    expect(() => trocarSenha(arquivo, Buffer.alloc(16), 'x')).toThrow()
+    expect(() => trocarSenha(arquivo, Buffer.alloc(33), 'x')).toThrow()
   })
 })
