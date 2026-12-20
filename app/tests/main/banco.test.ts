@@ -24,7 +24,7 @@ const novoCliente = (db: ReturnType<typeof abrirBanco>, nome = 'Maria') =>
 
 describe('abrirBanco', () => {
   it('reabre com a mesma chave e mantém os dados', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     novoCliente(db, 'Maria')
     db.close()
@@ -34,7 +34,7 @@ describe('abrirBanco', () => {
   })
 
   it('chave diferente lança BancoIlegivel', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     db.close()
     expect(() => abrirBanco(caminho, randomBytes(32))).toThrow(BancoIlegivel)
@@ -42,7 +42,7 @@ describe('abrirBanco', () => {
   })
 
   it('arquivo truncado lança BancoIlegivel sem alterar o arquivo', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     for (let i = 0; i < 50; i++) novoCliente(db, 'Cliente ' + i)
     db.close()
@@ -63,7 +63,7 @@ describe('abrirBanco', () => {
   })
 
   it('chave errada não altera o arquivo', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     db.close()
     const antes = hash(caminho)
@@ -72,7 +72,7 @@ describe('abrirBanco', () => {
   })
 
   it('o arquivo em disco não contém texto legível', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     novoCliente(db, 'Zuleide Sigilosa Pereira')
     db.pragma('wal_checkpoint(TRUNCATE)')
@@ -82,14 +82,62 @@ describe('abrirBanco', () => {
     expect(bytes.includes(Buffer.from('SQLite format'))).toBe(false)
   })
 
+  it('arquivo ausente lança BancoIlegivel e não cria arquivo', () => {
+    expect(() => abrirBanco(caminho, chave)).toThrow(BancoIlegivel)
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('arquivo vazio lança BancoIlegivel e não é alterado', () => {
+    writeFileSync(caminho, '')
+    expect(() => abrirBanco(caminho, chave)).toThrow(BancoIlegivel)
+    expect(readFileSync(caminho).length).toBe(0)
+    expect(readdirSync(dir)).toEqual(['rassan.db'])
+  })
+
+  it('criar:true cria banco que reabre no modo padrão', () => {
+    const db = abrirBanco(caminho, chave, { criar: true })
+    migrar(db)
+    db.close()
+    const db2 = abrirBanco(caminho, chave)
+    expect(db2.pragma('user_version', { simple: true })).toBe(1)
+    db2.close()
+  })
+
+  it('criar:true em arquivo existente não vazio lança e não altera', () => {
+    const db = abrirBanco(caminho, chave, { criar: true })
+    migrar(db)
+    db.close()
+    const antes = hash(caminho)
+    expect(() => abrirBanco(caminho, chave, { criar: true })).toThrow(/Já existem dados/)
+    expect(hash(caminho)).toBe(antes)
+  })
+
+  it('BancoIlegivel guarda a causa original sem vazar a chave', () => {
+    writeFileSync(caminho, randomBytes(5000))
+    try {
+      abrirBanco(caminho, chave)
+      expect.unreachable()
+    } catch (e) {
+      expect((e as Error).cause).toBeDefined()
+      expect((e as Error).message).not.toContain(chave.toString('hex'))
+    }
+  })
+
   it('rejeita chave que não tem 32 bytes', () => {
     expect(() => abrirBanco(caminho, Buffer.alloc(16))).toThrow(/32/)
   })
 })
 
 describe('migrar', () => {
+  it('versão mais nova que a conhecida lança erro claro', () => {
+    const db = abrirBanco(caminho, chave, { criar: true })
+    db.pragma('user_version = 99')
+    expect(() => migrar(db)).toThrow('Os dados foram criados por uma versão mais nova do programa.')
+    db.close()
+  })
+
   it('é idempotente e define user_version', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     novoCliente(db)
     migrar(db)
@@ -109,14 +157,14 @@ describe('esquema', () => {
     ).run(clienteId, produto)
 
   it('aplica chave estrangeira', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     expect(() => contrato(db, 999, 'automovel')).toThrow(/FOREIGN KEY/)
     db.close()
   })
 
   it('CHECK rejeita produto inválido e aceita válido; padrão de renovação', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     const id = novoCliente(db)
     expect(() => contrato(db, id, 'barco')).toThrow(/CHECK/)
@@ -127,7 +175,7 @@ describe('esquema', () => {
   })
 
   it('caminho_relativo de documentos é único', () => {
-    const db = abrirBanco(caminho, chave)
+    const db = abrirBanco(caminho, chave, { criar: true })
     migrar(db)
     const id = novoCliente(db)
     const ins = () =>
