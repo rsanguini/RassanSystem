@@ -49,12 +49,27 @@ export const SITUACOES_SINISTRO: Record<SituacaoSinistro, string> = {
 
 export interface ItemRenovacao {
   contratoId: number
+  clienteId: number
   clienteNome: string
   produto: Produto
   seguradora: string
   /** fim da vigência, ISO AAAA-MM-DD */
   fim: string
   situacao: SituacaoRenovacao
+}
+
+export interface ContagemInicio {
+  ate30: number
+  de31a60: number
+  vencidos: number
+  cotacoesParaRetornar: number
+}
+
+export interface NovaVigencia {
+  inicio: string
+  fim: string
+  premio?: number
+  seguradora?: string
 }
 
 export type TipoCliente = 'pessoa' | 'empresa'

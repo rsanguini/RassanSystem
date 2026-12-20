@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import logo from './assets/logo-branca.png'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
 import { Clientes } from './telas/Clientes'
+import { Inicio } from './telas/Inicio'
 import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
 import { PrimeiroAcesso } from './telas/PrimeiroAcesso'
+import { Renovacoes, type FiltroFaixa } from './telas/Renovacoes'
 
 type Fase = 'carregando' | 'primeiro_acesso' | 'bloqueado' | 'aberto'
 
@@ -12,6 +14,10 @@ function Shell() {
   const [atual, setAtual] = useState<ItemMenu>('inicio')
   // clicar no menu reinicia a tela (ex.: sai da ficha e volta à lista)
   const [versao, setVersao] = useState(0)
+  // pequenos pedidos de navegação entre telas: filtro vindo do Início e ficha aberta a partir de Renovações
+  const [faixa, setFaixa] = useState<FiltroFaixa>('todas')
+  const [clienteAberto, setClienteAberto] = useState<number | null>(null)
+  const ir = (item: ItemMenu) => { setAtual(item); setVersao((v) => v + 1) }
   const titulo = ITENS_MENU.find((i) => i.id === atual)!.rotulo
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', minHeight: '100%', background: '#F6F4F0' }}>
@@ -29,7 +35,7 @@ function Shell() {
       >
         <img src={logo} alt="Rassan Corretora de Seguros" style={{ width: 200, height: 'auto', margin: '0 8px' }} />
         <div style={{ height: 2, width: 56, background: '#A88E71', margin: '0 8px' }} />
-        <Menu atual={atual} aoSelecionar={(i) => { setAtual(i); setVersao((v) => v + 1) }} />
+        <Menu atual={atual} aoSelecionar={(i) => { setFaixa('todas'); setClienteAberto(null); ir(i) }} />
         <div style={{ marginTop: 'auto', padding: '0 8px', fontSize: 13, lineHeight: 1.5, color: '#C9D6E6' }}>
           Funciona sem internet.
           <br />
@@ -39,7 +45,23 @@ function Shell() {
       <main style={{ flex: '999 1 560px', minWidth: 0, padding: 32 }}>
         <h1 style={{ margin: 0, fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', color: '#004182' }}>{titulo}</h1>
         <div key={`${atual}-${versao}`} style={{ marginTop: 20 }}>
-          {atual === 'clientes' ? <Clientes /> : atual === 'lixeira' ? <Lixeira /> : <p style={{ color: '#5B6672' }}>Em construção</p>}
+          {atual === 'inicio' ? (
+            <Inicio
+              aoAbrirRenovacoes={(f) => { setFaixa(f); ir('renovacoes') }}
+              aoAbrirCotacoes={() => ir('cotacoes')}
+            />
+          ) : atual === 'renovacoes' ? (
+            <Renovacoes
+              faixaInicial={faixa}
+              aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }}
+            />
+          ) : atual === 'clientes' ? (
+            <Clientes abrirId={clienteAberto} />
+          ) : atual === 'lixeira' ? (
+            <Lixeira />
+          ) : (
+            <p style={{ color: '#5B6672' }}>Em construção</p>
+          )}
         </div>
       </main>
     </div>

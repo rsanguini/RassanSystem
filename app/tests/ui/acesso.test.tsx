@@ -12,6 +12,8 @@ function api(sobre: Partial<Api> = {}): Api {
     entrar: vi.fn().mockResolvedValue({ ok: true }),
     entrarComCodigo: vi.fn().mockResolvedValue({ ok: true }),
     trocarSenha: vi.fn().mockResolvedValue({ ok: true }),
+    // o Shell abre no Início, que consulta os cartões
+    contarInicio: vi.fn().mockResolvedValue({ ate30: 0, de31a60: 0, vencidos: 0, cotacoesParaRetornar: 0 }),
     ...sobre
   } as Api
 }

@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
   diasParaVencer, faixaVencimento, ordenarRenovacoes, filtrarRenovacoes,
-  separarConcluidos, nomePastaSegura, nomeArquivoPdf, nomeUnico
+  separarConcluidos, nomePastaSegura, nomeArquivoPdf, nomeUnico, somarUmAno
 } from '@/shared/dominio'
 import type { ItemRenovacao } from '@/shared/tipos'
 
 const item = (o: Partial<ItemRenovacao>): ItemRenovacao => ({
-  contratoId: 1, clienteNome: 'Ana', produto: 'automovel', seguradora: 'Porto',
+  contratoId: 1, clienteId: 1, clienteNome: 'Ana', produto: 'automovel', seguradora: 'Porto',
   fim: '2027-01-09', situacao: 'sem_contato', ...o
 })
 
@@ -20,6 +20,20 @@ describe('diasParaVencer', () => {
   })
   it('vira o ano', () => expect(diasParaVencer('2027-01-01', '2026-12-31')).toBe(1))
   it('ano inteiro sem DST', () => expect(diasParaVencer('2027-12-31', '2026-12-31')).toBe(365))
+})
+
+describe('somarUmAno', () => {
+  it('soma um ano mantendo dia e mês', () => {
+    expect(somarUmAno('2026-12-31')).toBe('2027-12-31')
+    expect(somarUmAno('2026-03-01')).toBe('2027-03-01')
+  })
+  it('29/02 vira 28/02 no ano seguinte (não 01/03)', () => {
+    expect(somarUmAno('2028-02-29')).toBe('2029-02-28')
+  })
+  it('29/02 para ano bissexto de quatro anos depois não é afetado e 28/02 fica 28/02', () => {
+    expect(somarUmAno('2027-02-28')).toBe('2028-02-28')
+    expect(somarUmAno('2023-02-28')).toBe('2024-02-28')
+  })
 })
 
 describe('faixaVencimento', () => {

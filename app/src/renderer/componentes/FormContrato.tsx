@@ -12,7 +12,7 @@ export const limparErro = (err: unknown, padrao: string) =>
     : padrao
 
 /** "1.234,56" ou "1234.56" → 1234.56; vazio → undefined; lixo → NaN */
-function lerPremio(s: string): number | undefined {
+export function lerPremio(s: string): number | undefined {
   const t = s.trim().replace(/^R\$\s*/, '')
   if (!t) return undefined
   if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'))

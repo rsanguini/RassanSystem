@@ -16,6 +16,16 @@ export function diasParaVencer(fim: string, hoje: string): number {
   return Math.round((utc(fim) - utc(hoje)) / MS_DIA)
 }
 
+/** Mesma data um ano depois, só com texto; 29/02 vira 28/02 quando o ano seguinte não é bissexto. */
+export function somarUmAno(iso: string): string {
+  const [a, m, d] = iso.split('-').map(Number)
+  const ano = a + 1
+  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0
+  const dia = m === 2 && d === 29 && !bissexto ? 28 : d
+  const p = (n: number, t = 2) => String(n).padStart(t, '0')
+  return `${p(ano, 4)}-${p(m)}-${p(dia)}`
+}
+
 export type FaixaVencimento = 'vencido' | 'ate30' | 'de31a60' | 'em_dia'
 
 export function faixaVencimento(dias: number): FaixaVencimento {

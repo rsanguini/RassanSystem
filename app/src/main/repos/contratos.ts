@@ -61,6 +61,13 @@ export function historicoContrato(db: Db, id: number, evento: string, em: string
   )
 }
 
+/** Prêmio é opcional; quando vem, tem de ser um número finito de zero ou mais. */
+export function validarPremio(premio: unknown): void {
+  if (premio != null && (typeof premio !== 'number' || !Number.isFinite(premio) || premio < 0)) {
+    throw new ValidacaoContrato('Prêmio: informe um valor de zero ou mais.')
+  }
+}
+
 function validarCampos(produto: Produto, entrada: Record<string, string> | undefined) {
   const defs = CAMPOS_PRODUTO[produto]
   const campos: Record<string, string> = {}
@@ -104,9 +111,7 @@ export function criarContrato(db: Db, d: NovoContrato, hoje: string): Contrato {
     if (!dataISOValida(inicio)) throw new ValidacaoContrato('Início da vigência: data inválida.')
     if (inicio > d.fim) throw new ValidacaoContrato('O início da vigência não pode ser depois do fim.')
   }
-  if (d.premio != null && (typeof d.premio !== 'number' || !Number.isFinite(d.premio) || d.premio < 0)) {
-    throw new ValidacaoContrato('Prêmio: informe um valor de zero ou mais.')
-  }
+  validarPremio(d.premio)
   const campos = validarCampos(d.produto, d.camposProduto)
   if (!db.prepare('SELECT 1 FROM clientes WHERE id = ?').get(d.clienteId)) {
     throw new ValidacaoContrato('Cliente não encontrado.')

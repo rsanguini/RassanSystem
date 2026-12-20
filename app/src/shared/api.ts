@@ -1,6 +1,6 @@
 import type {
-  Beneficiario, Cliente, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  NovoContrato, NovoDocumento, ResumoCliente
+  Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
+  ItemRenovacao, NovaVigencia, NovoContrato, NovoDocumento, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
@@ -49,4 +49,9 @@ export interface Api {
   listarDocumentos(clienteId: number): Promise<Documento[]>
   abrirPdf(documentoId: number): Promise<void>
   abrirPastaCliente(clienteId: number): Promise<void>
+  // Início e Renovações. `hoje` vem do relógio local do renderer (useHoje); o main não lê o relógio para listar/contar.
+  listarRenovaveis(hoje: string): Promise<ItemRenovacao[]>
+  marcarRenovacao(contratoId: number, situacao: SituacaoRenovacao): Promise<void>
+  renovar(contratoId: number, nova: NovaVigencia): Promise<Contrato>
+  contarInicio(hoje: string): Promise<ContagemInicio>
 }

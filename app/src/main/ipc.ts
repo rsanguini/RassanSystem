@@ -8,6 +8,7 @@ import { hojeISO } from '@/shared/data'
 import { achaDuplicado, atualizarCliente, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
 import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
 import { cancelarContrato, criarContrato, listarContratos, reativarContrato } from './repos/contratos'
+import { contarInicio, listarRenovaveis, marcarRenovacao, renovar } from './repos/renovacoes'
 import { listarLixeira, moverParaLixeira, restaurarCliente } from './repos/lixeira'
 
 export const CANAIS: (keyof Api)[] = [
@@ -16,7 +17,8 @@ export const CANAIS: (keyof Api)[] = [
   'moverParaLixeira', 'listarLixeira', 'restaurarCliente',
   'listarContratos', 'criarContrato', 'cancelarContrato', 'reativarContrato',
   'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
-  'escolherPdf', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente'
+  'escolherPdf', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente',
+  'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto). */
@@ -43,6 +45,10 @@ export function registrarIpc(): ServicoAcesso {
     criarContrato: async (d) => criarContrato(db(), d, hojeISO()),
     cancelarContrato: async (id, data, motivo) => cancelarContrato(db(), id, data, motivo),
     reativarContrato: async (id) => reativarContrato(db(), id, hojeISO()),
+    listarRenovaveis: async (hoje) => listarRenovaveis(db(), hoje),
+    marcarRenovacao: async (id, situacao) => marcarRenovacao(db(), id, situacao),
+    renovar: async (id, nova) => renovar(db(), id, nova, hojeISO()),
+    contarInicio: async (hoje) => contarInicio(db(), hoje),
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
     darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),

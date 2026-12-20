@@ -34,6 +34,7 @@ function instalar(sobre: Partial<Api> = {}) {
     restaurarCliente: vi.fn().mockResolvedValue(undefined),
     listarContratos: vi.fn().mockResolvedValue([]),
     listarDocumentos: vi.fn().mockResolvedValue([]),
+    contarInicio: vi.fn().mockResolvedValue({ ate30: 0, de31a60: 0, vencidos: 0, cotacoesParaRetornar: 0 }),
     ...sobre
   } as unknown as Api
   window.api = a

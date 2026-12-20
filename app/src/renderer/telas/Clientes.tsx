@@ -31,8 +31,13 @@ const ROTULO_TIPO: Record<TipoCliente, string> = { pessoa: 'Pessoa', empresa: 'E
 
 type Vista = { tela: 'lista' } | { tela: 'ficha'; id: number | null }
 
-export function Clientes() {
-  const [vista, setVista] = useState<Vista>({ tela: 'lista' })
+export interface ClientesProps {
+  /** abre direto a ficha deste cliente (vindo de Renovações) */
+  abrirId?: number | null
+}
+
+export function Clientes({ abrirId = null }: ClientesProps = {}) {
+  const [vista, setVista] = useState<Vista>(abrirId ? { tela: 'ficha', id: abrirId } : { tela: 'lista' })
   const [chip, setChip] = useState<Chip>('todos')
   const [texto, setTexto] = useState('')
   const [lista, setLista] = useState<ResumoCliente[] | null>(null)
