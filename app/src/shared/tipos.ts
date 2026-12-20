@@ -56,3 +56,55 @@ export interface ItemRenovacao {
   fim: string
   situacao: SituacaoRenovacao
 }
+
+export type TipoCliente = 'pessoa' | 'empresa'
+
+export interface Cliente {
+  id: number
+  nome: string
+  tipo: TipoCliente
+  documento: string | null
+  telefone: string | null
+  email: string | null
+  observacao: string | null
+  criadoEm: string
+  apagadoEm: string | null
+}
+
+/** Dados do cadastro: só nome e um contato (telefone ou e-mail) são obrigatórios. */
+export interface NovoCliente {
+  tipo: TipoCliente
+  nome: string
+  documento?: string
+  telefone?: string
+  email?: string
+  observacao?: string
+}
+
+export interface FiltroClientes {
+  texto?: string
+  tipo?: TipoCliente
+  vence30?: boolean
+}
+
+export interface ResumoCliente {
+  id: number
+  nome: string
+  tipo: TipoCliente
+  documento: string | null
+  telefone: string | null
+  /** fim mais próximo entre os contratos ativos (pode estar vencido); null se não há contrato ativo */
+  proximoVencimento: string | null
+  faixa: import('./dominio').FaixaVencimento | null
+}
+
+export interface ItemLixeira {
+  id: number
+  nome: string
+  tipo: TipoCliente
+  apagadoEm: string
+  /** dias que faltam para a remoção definitiva (90 menos os dias passados) */
+  diasRestantes: number
+}
+
+export const DIAS_LIXEIRA = 90

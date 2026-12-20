@@ -28,6 +28,8 @@ import {
   type ArquivoChaves
 } from './cripto'
 import { NOME_BANCO, NOME_CHAVES } from './config'
+import { esvaziarVencidos } from './repos/lixeira'
+import { hojeISO } from '@/shared/data'
 
 function lerChaves(caminho: string): ArquivoChaves {
   let bruto: string
@@ -86,6 +88,13 @@ export function criarServicoAcesso(raizDados: string) {
       aberto = abrirBanco(caminhoBanco, chave)
       migrar(aberto)
       db = aberto
+      // Início do programa (só aqui, nunca em temporizador): remove da Lixeira quem passou de 90 dias.
+      // Uma falha na limpeza não pode impedir a entrada.
+      try {
+        esvaziarVencidos(aberto, hojeISO())
+      } catch {
+        // tenta de novo na próxima abertura
+      }
       return 'ok'
     } catch {
       try {

@@ -1,3 +1,5 @@
+import type { Cliente, FiltroClientes, ItemLixeira, NovoCliente, ResumoCliente } from './tipos'
+
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
 
 export type ResultadoEntrada = { ok: true } | { ok: false; motivo: MotivoEntrada }
@@ -19,4 +21,14 @@ export interface Api {
   entrar(senha: string): Promise<ResultadoEntrada>
   entrarComCodigo(codigo: string, novaSenha: string): Promise<ResultadoEntradaCodigo>
   trocarSenha(atual: string, nova: string): Promise<ResultadoTrocaSenha>
+  // Clientes e Lixeira. `hoje` é AAAA-MM-DD local (hojeISO). As operações da Lixeira usam o "hoje" do main.
+  listarClientes(filtro: FiltroClientes, hoje: string): Promise<ResumoCliente[]>
+  obterCliente(id: number): Promise<Cliente | null>
+  criarCliente(dados: NovoCliente): Promise<Cliente>
+  atualizarCliente(id: number, dados: NovoCliente): Promise<Cliente>
+  /** Outro cliente com o mesmo CPF/CNPJ (só dígitos), ou null. `ignorarId` serve para a edição. */
+  buscarDuplicado(documento: string, ignorarId?: number): Promise<Cliente | null>
+  moverParaLixeira(id: number): Promise<void>
+  listarLixeira(): Promise<ItemLixeira[]>
+  restaurarCliente(id: number): Promise<void>
 }

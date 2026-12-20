@@ -13,7 +13,7 @@ function api(sobre: Partial<Api> = {}): Api {
     entrarComCodigo: vi.fn().mockResolvedValue({ ok: true }),
     trocarSenha: vi.fn().mockResolvedValue({ ok: true }),
     ...sobre
-  }
+  } as Api
 }
 
 function instalar(sobre?: Partial<Api>) {
