@@ -19,7 +19,14 @@ const api: Api = {
   buscarDuplicado: chamar('buscarDuplicado') as Api['buscarDuplicado'],
   moverParaLixeira: chamar('moverParaLixeira') as Api['moverParaLixeira'],
   listarLixeira: chamar('listarLixeira') as Api['listarLixeira'],
-  restaurarCliente: chamar('restaurarCliente') as Api['restaurarCliente']
+  restaurarCliente: chamar('restaurarCliente') as Api['restaurarCliente'],
+  listarContratos: chamar('listarContratos') as Api['listarContratos'],
+  criarContrato: chamar('criarContrato') as Api['criarContrato'],
+  cancelarContrato: chamar('cancelarContrato') as Api['cancelarContrato'],
+  reativarContrato: chamar('reativarContrato') as Api['reativarContrato'],
+  listarBeneficiarios: chamar('listarBeneficiarios') as Api['listarBeneficiarios'],
+  adicionarBeneficiario: chamar('adicionarBeneficiario') as Api['adicionarBeneficiario'],
+  darSaidaBeneficiario: chamar('darSaidaBeneficiario') as Api['darSaidaBeneficiario']
 }
 
 contextBridge.exposeInMainWorld('api', api)

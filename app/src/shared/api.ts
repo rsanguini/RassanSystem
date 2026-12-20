@@ -1,4 +1,7 @@
-import type { Cliente, FiltroClientes, ItemLixeira, NovoCliente, ResumoCliente } from './tipos'
+import type {
+  Beneficiario, Cliente, Contrato, ContratoFicha, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
+  NovoContrato, ResumoCliente
+} from './tipos'
 
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
 
@@ -31,4 +34,12 @@ export interface Api {
   moverParaLixeira(id: number): Promise<void>
   listarLixeira(): Promise<ItemLixeira[]>
   restaurarCliente(id: number): Promise<void>
+  // Contratos e beneficiários. Datas AAAA-MM-DD. Erros de validação chegam como Error com mensagem em pt-BR.
+  listarContratos(clienteId: number, hoje: string): Promise<ContratoFicha[]>
+  criarContrato(dados: NovoContrato): Promise<Contrato>
+  cancelarContrato(id: number, data: string, motivo: string): Promise<void>
+  reativarContrato(id: number): Promise<void>
+  listarBeneficiarios(contratoId: number): Promise<Beneficiario[]>
+  adicionarBeneficiario(contratoId: number, b: NovoBeneficiario): Promise<void>
+  darSaidaBeneficiario(id: number, data: string): Promise<void>
 }

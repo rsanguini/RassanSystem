@@ -27,3 +27,18 @@ body {
 }
 
 button { font-family: var(--fonte); }
+
+/* selos de vencimento (faixaVencimento) */
+:root {
+  --selo-destaque-fundo: #A4261C; --selo-destaque-texto: #FFFFFF;
+  --selo-aviso-fundo: #FCEFD3; --selo-aviso-texto: #7A4B00;
+  --selo-vencido-fundo: #1B2733; --selo-vencido-texto: #FFFFFF;
+  --selo-ok-fundo: #E3F0E7; --selo-ok-texto: #1E6B3A;
+  --selo-cancelado-fundo: #E5DFD6; --selo-cancelado-texto: #5B6672;
+}
+.selo { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 14px; font-weight: 700; }
+.selo-ate30 { background: var(--selo-destaque-fundo); color: var(--selo-destaque-texto); }
+.selo-de31a60 { background: var(--selo-aviso-fundo); color: var(--selo-aviso-texto); }
+.selo-vencido { background: var(--selo-vencido-fundo); color: var(--selo-vencido-texto); }
+.selo-em_dia { background: var(--selo-ok-fundo); color: var(--selo-ok-texto); }
+.selo-cancelado { background: var(--selo-cancelado-fundo); color: var(--selo-cancelado-texto); }

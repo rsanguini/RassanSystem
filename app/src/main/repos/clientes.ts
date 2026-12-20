@@ -107,7 +107,7 @@ export function buscarClientes(db: Db, f: FiltroClientes, hoje: string): ResumoC
   })[]
 
   const contratos = db.prepare(
-    `SELECT cliente_id, fim, situacao, json_extract(campos_produto, '$.placa') AS placa FROM contratos`
+    `SELECT cliente_id, fim, situacao, CASE WHEN json_valid(campos_produto) THEN json_extract(campos_produto, '$.placa') END AS placa FROM contratos`
   ).all() as { cliente_id: number; fim: string; situacao: string; placa: string | null }[]
   const fims = new Map<number, string[]>()
   const placas = new Map<number, string[]>()

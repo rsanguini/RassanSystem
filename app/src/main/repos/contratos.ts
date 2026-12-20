@@ -1,0 +1,163 @@
+import type { Db } from '../banco'
+import { dataISOValida } from '@/shared/data'
+import { diasParaVencer, faixaVencimento } from '@/shared/dominio'
+import { CAMPOS_PRODUTO } from '@/shared/produtos'
+import {
+  PRODUTOS, type Contrato, type ContratoFicha, type NovoContrato, type Produto, type SituacaoRenovacao
+} from '@/shared/tipos'
+import { vidasAtivas } from './beneficiarios'
+
+export class ValidacaoContrato extends Error {
+  constructor(mensagem: string) {
+    super(mensagem)
+    this.name = 'ValidacaoContrato'
+    Object.setPrototypeOf(this, ValidacaoContrato.prototype)
+  }
+}
+
+interface Linha {
+  id: number
+  cliente_id: number
+  produto: Produto
+  seguradora: string
+  numero_apolice: string | null
+  inicio: string
+  fim: string
+  premio: number | null
+  forma_pagamento: string | null
+  situacao: 'ativo' | 'cancelado'
+  situacao_renovacao: SituacaoRenovacao
+  cancelado_em: string | null
+  motivo_cancelamento: string | null
+  campos_produto: string
+  criado_em: string
+}
+
+/**
+ * `inicio` é opcional na tela, mas a coluna da migração 001 é NOT NULL: sem início guardamos '' e
+ * devolvemos null. `premio` fica em reais na coluna REAL (a 001 define REAL; não há migração para centavos).
+ */
+function paraContrato(l: Linha): Contrato {
+  let campos: Record<string, string> = {}
+  try {
+    const c = JSON.parse(l.campos_produto)
+    if (c && typeof c === 'object' && !Array.isArray(c)) campos = c
+  } catch { /* linha malformada: mostra sem campos */ }
+  return {
+    id: l.id, clienteId: l.cliente_id, produto: l.produto, seguradora: l.seguradora,
+    numeroApolice: l.numero_apolice, inicio: l.inicio || null, fim: l.fim, premio: l.premio,
+    formaPagamento: l.forma_pagamento, situacao: l.situacao, situacaoRenovacao: l.situacao_renovacao,
+    canceladoEm: l.cancelado_em, motivoCancelamento: l.motivo_cancelamento, camposProduto: campos,
+    criadoEm: l.criado_em
+  }
+}
+
+const vazioNulo = (s?: string) => (s && s.trim() ? s.trim() : null)
+const normPlaca = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+export function historicoContrato(db: Db, id: number, evento: string, em: string, detalhe: string | null = null) {
+  db.prepare('INSERT INTO historico (entidade, entidade_id, evento, detalhe, em) VALUES (?, ?, ?, ?, ?)').run(
+    'contrato', id, evento, detalhe, em
+  )
+}
+
+function validarCampos(produto: Produto, entrada: Record<string, string> | undefined) {
+  const defs = CAMPOS_PRODUTO[produto]
+  const campos: Record<string, string> = {}
+  for (const [chave, valor] of Object.entries(entrada ?? {})) {
+    const def = defs.find((c) => c.chave === chave)
+    if (!def) throw new ValidacaoContrato(`O campo "${chave}" não existe para este produto.`)
+    const v = typeof valor === 'string' ? valor.trim() : valor == null ? '' : String(valor).trim()
+    if (!v) continue
+    if (def.tipo === 'data' && !dataISOValida(v)) throw new ValidacaoContrato(`${def.rotulo}: data inválida.`)
+    if (def.tipo === 'opcoes' && !def.opcoes?.some((o) => o.valor === v)) {
+      throw new ValidacaoContrato(`${def.rotulo}: opção inválida.`)
+    }
+    campos[chave] = chave === 'placa' ? normPlaca(v) : v
+  }
+  for (const def of defs) {
+    if (def.obrigatorio && !campos[def.chave]) throw new ValidacaoContrato(`Informe: ${def.rotulo}.`)
+  }
+  return campos
+}
+
+export function obterContrato(db: Db, id: number): Contrato | null {
+  const l = db.prepare('SELECT * FROM contratos WHERE id = ?').get(id) as Linha | undefined
+  return l ? paraContrato(l) : null
+}
+
+function existente(db: Db, id: number): Contrato {
+  const c = obterContrato(db, id)
+  if (!c) throw new ValidacaoContrato('Contrato não encontrado.')
+  return c
+}
+
+/** `hoje` vira a data de criação e do histórico. */
+export function criarContrato(db: Db, d: NovoContrato, hoje: string): Contrato {
+  if (!PRODUTOS.some((p) => p.id === d.produto)) throw new ValidacaoContrato('Escolha um produto válido.')
+  const seguradora = vazioNulo(d.seguradora)
+  if (!seguradora) throw new ValidacaoContrato('Informe a seguradora.')
+  if (!d.fim) throw new ValidacaoContrato('Informe o fim da vigência.')
+  if (!dataISOValida(d.fim)) throw new ValidacaoContrato('Fim da vigência: data inválida.')
+  const inicio = vazioNulo(d.inicio)
+  if (inicio) {
+    if (!dataISOValida(inicio)) throw new ValidacaoContrato('Início da vigência: data inválida.')
+    if (inicio > d.fim) throw new ValidacaoContrato('O início da vigência não pode ser depois do fim.')
+  }
+  if (d.premio != null && (typeof d.premio !== 'number' || !Number.isFinite(d.premio) || d.premio < 0)) {
+    throw new ValidacaoContrato('Prêmio: informe um valor de zero ou mais.')
+  }
+  const campos = validarCampos(d.produto, d.camposProduto)
+  if (!db.prepare('SELECT 1 FROM clientes WHERE id = ?').get(d.clienteId)) {
+    throw new ValidacaoContrato('Cliente não encontrado.')
+  }
+  return db.transaction(() => {
+    const r = db.prepare(
+      `INSERT INTO contratos (cliente_id, produto, seguradora, numero_apolice, inicio, fim, premio,
+         forma_pagamento, campos_produto, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(d.clienteId, d.produto, seguradora, vazioNulo(d.numeroApolice), inicio ?? '', d.fim,
+      d.premio ?? null, vazioNulo(d.formaPagamento), JSON.stringify(campos), hoje)
+    const id = Number(r.lastInsertRowid)
+    historicoContrato(db, id, 'criado', hoje)
+    return obterContrato(db, id)!
+  })()
+}
+
+/** Nunca apaga a linha: muda a situação e guarda data e motivo. */
+export function cancelarContrato(db: Db, id: number, data: string, motivo: string): void {
+  const m = (motivo ?? '').trim()
+  if (!m) throw new ValidacaoContrato('Informe o motivo do cancelamento.')
+  if (!dataISOValida(data)) throw new ValidacaoContrato('Data do cancelamento inválida.')
+  db.transaction(() => {
+    const c = existente(db, id)
+    if (c.situacao === 'cancelado') throw new ValidacaoContrato('Este contrato já está cancelado.')
+    db.prepare(`UPDATE contratos SET situacao='cancelado', cancelado_em=?, motivo_cancelamento=? WHERE id=?`)
+      .run(data, m, id)
+    historicoContrato(db, id, 'cancelado', data, m)
+  })()
+}
+
+export function reativarContrato(db: Db, id: number, hoje: string): void {
+  db.transaction(() => {
+    const c = existente(db, id)
+    if (c.situacao !== 'cancelado') throw new ValidacaoContrato('Só é possível reativar um contrato cancelado.')
+    db.prepare(`UPDATE contratos SET situacao='ativo', cancelado_em=NULL, motivo_cancelamento=NULL WHERE id=?`).run(id)
+    historicoContrato(db, id, 'reativado', hoje)
+  })()
+}
+
+/** Contratos do cliente, mais próximos do vencimento primeiro; cancelados por último. */
+export function listarContratos(db: Db, clienteId: number, hoje: string): ContratoFicha[] {
+  const linhas = db.prepare('SELECT * FROM contratos WHERE cliente_id = ?').all(clienteId) as Linha[]
+  return linhas
+    .map(paraContrato)
+    .map((c) => {
+      const dias = diasParaVencer(c.fim, hoje)
+      return {
+        ...c, dias, faixa: faixaVencimento(dias),
+        vidasAtivas: c.produto === 'convenios_saude' ? vidasAtivas(db, c.id) : null
+      }
+    })
+    .sort((a, b) =>
+      Number(a.situacao === 'cancelado') - Number(b.situacao === 'cancelado') || a.fim.localeCompare(b.fim) || a.id - b.id)
+}

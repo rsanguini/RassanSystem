@@ -108,3 +108,62 @@ export interface ItemLixeira {
 }
 
 export const DIAS_LIXEIRA = 90
+
+export type SituacaoContrato = 'ativo' | 'cancelado'
+
+export interface Contrato {
+  id: number
+  clienteId: number
+  produto: Produto
+  seguradora: string
+  numeroApolice: string | null
+  inicio: string | null
+  fim: string
+  /** em reais (coluna REAL do banco), >= 0 */
+  premio: number | null
+  formaPagamento: string | null
+  situacao: SituacaoContrato
+  situacaoRenovacao: SituacaoRenovacao
+  canceladoEm: string | null
+  motivoCancelamento: string | null
+  camposProduto: Record<string, string>
+  criadoEm: string
+}
+
+export interface NovoContrato {
+  clienteId: number
+  produto: Produto
+  seguradora: string
+  numeroApolice?: string
+  /** opcional; se informado, não pode ser depois do fim */
+  inicio?: string
+  fim: string
+  premio?: number
+  formaPagamento?: string
+  camposProduto?: Record<string, string>
+}
+
+/** Contrato para a ficha: com dias para vencer e faixa (selo) e, em planos de saúde, vidas ativas. */
+export interface ContratoFicha extends Contrato {
+  dias: number
+  faixa: import('./dominio').FaixaVencimento
+  vidasAtivas: number | null
+}
+
+export interface Beneficiario {
+  id: number
+  contratoId: number
+  nome: string
+  nascimento: string | null
+  parentesco: string | null
+  entrada: string | null
+  saida: string | null
+}
+
+export interface NovoBeneficiario {
+  nome: string
+  nascimento?: string
+  /** titular ou dependente */
+  parentesco?: string
+  entrada?: string
+}

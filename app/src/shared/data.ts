@@ -9,3 +9,11 @@ export function dataBR(iso: string): string {
   const [a, m, d] = iso.split('-')
   return `${d}/${m}/${a}`
 }
+
+/** true se for uma data ISO AAAA-MM-DD que existe no calendário (rejeita 2027-02-30). */
+export function dataISOValida(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false
+  const [a, m, d] = s.split('-').map(Number)
+  const dt = new Date(Date.UTC(a, m - 1, d))
+  return dt.getUTCFullYear() === a && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}

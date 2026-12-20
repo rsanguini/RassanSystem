@@ -32,6 +32,7 @@ function instalar(sobre: Partial<Api> = {}) {
     moverParaLixeira: vi.fn().mockResolvedValue(undefined),
     listarLixeira: vi.fn().mockResolvedValue([]),
     restaurarCliente: vi.fn().mockResolvedValue(undefined),
+    listarContratos: vi.fn().mockResolvedValue([]),
     ...sobre
   } as unknown as Api
   window.api = a
@@ -153,7 +154,7 @@ describe('ficha', () => {
     expect(a.obterCliente).toHaveBeenCalledWith(1)
     expect(screen.getByLabelText('Nome')).toHaveValue('João Silva')
     expect(screen.getByLabelText('Observação')).toHaveValue('Cliente antigo')
-    expect(screen.getByText(/Contratos: em construção/)).toBeInTheDocument()
+    expect(await screen.findByText('Nenhum contrato cadastrado.')).toBeInTheDocument()
     expect(screen.getByText(/PDFs: em construção/)).toBeInTheDocument()
     await u.clear(screen.getByLabelText('Nome'))
     await u.type(screen.getByLabelText('Nome'), 'João S.')
@@ -167,14 +168,14 @@ describe('ficha', () => {
   it('mover para a Lixeira pede confirmação; cancelar não chama a API', async () => {
     const { u, a } = await abrirFicha()
     await u.click(screen.getByRole('button', { name: 'Mover para a Lixeira' }))
-    const caixa = await screen.findByRole('dialog')
+    const caixa = await screen.findByRole('alertdialog')
     expect(within(caixa).getByText(/90 dias/)).toBeInTheDocument()
     await u.click(within(caixa).getByRole('button', { name: 'Cancelar' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(a.moverParaLixeira).not.toHaveBeenCalled()
 
     await u.click(screen.getByRole('button', { name: 'Mover para a Lixeira' }))
-    await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sim, mover para a Lixeira' }))
+    await u.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Sim, mover para a Lixeira' }))
     await waitFor(() => expect(a.moverParaLixeira).toHaveBeenCalledWith(1))
     expect(await screen.findByLabelText('Buscar cliente')).toBeInTheDocument()
   })
@@ -187,7 +188,7 @@ describe('Confirmar', () => {
     const { rerender } = render(
       <Confirmar aberto={false} titulo="T" mensagem="M" rotuloConfirmar="Sim" aoConfirmar={ok} aoCancelar={nao} />
     )
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     rerender(<Confirmar aberto titulo="T" mensagem="M" rotuloConfirmar="Sim" aoConfirmar={ok} aoCancelar={nao} />)
     await u.click(screen.getByRole('button', { name: 'Cancelar' }))
     expect(nao).toHaveBeenCalled()
