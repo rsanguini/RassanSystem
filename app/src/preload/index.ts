@@ -26,7 +26,12 @@ const api: Api = {
   reativarContrato: chamar('reativarContrato') as Api['reativarContrato'],
   listarBeneficiarios: chamar('listarBeneficiarios') as Api['listarBeneficiarios'],
   adicionarBeneficiario: chamar('adicionarBeneficiario') as Api['adicionarBeneficiario'],
-  darSaidaBeneficiario: chamar('darSaidaBeneficiario') as Api['darSaidaBeneficiario']
+  darSaidaBeneficiario: chamar('darSaidaBeneficiario') as Api['darSaidaBeneficiario'],
+  escolherPdf: chamar('escolherPdf') as Api['escolherPdf'],
+  anexarPdf: chamar('anexarPdf') as Api['anexarPdf'],
+  listarDocumentos: chamar('listarDocumentos') as Api['listarDocumentos'],
+  abrirPdf: chamar('abrirPdf') as Api['abrirPdf'],
+  abrirPastaCliente: chamar('abrirPastaCliente') as Api['abrirPastaCliente']
 }
 
 contextBridge.exposeInMainWorld('api', api)

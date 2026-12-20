@@ -1,6 +1,6 @@
 import type {
-  Beneficiario, Cliente, Contrato, ContratoFicha, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  NovoContrato, ResumoCliente
+  Beneficiario, Cliente, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
+  NovoContrato, NovoDocumento, ResumoCliente
 } from './tipos'
 
 export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas'
@@ -42,4 +42,11 @@ export interface Api {
   listarBeneficiarios(contratoId: number): Promise<Beneficiario[]>
   adicionarBeneficiario(contratoId: number, b: NovoBeneficiario): Promise<void>
   darSaidaBeneficiario(id: number, data: string): Promise<void>
+  // PDFs. O renderer só manda ids; o caminho do arquivo a anexar vem da caixa de diálogo (`escolherPdf`).
+  /** Abre a caixa "Escolher arquivo" (só PDF). Devolve o caminho ou null se cancelou. */
+  escolherPdf(): Promise<string | null>
+  anexarPdf(dados: NovoDocumento): Promise<Documento>
+  listarDocumentos(clienteId: number): Promise<Documento[]>
+  abrirPdf(documentoId: number): Promise<void>
+  abrirPastaCliente(clienteId: number): Promise<void>
 }

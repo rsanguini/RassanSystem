@@ -167,3 +167,26 @@ export interface NovoBeneficiario {
   parentesco?: string
   entrada?: string
 }
+
+export interface Documento {
+  id: number
+  clienteId: number
+  contratoId: number | null
+  tipo: TipoDocumento
+  /** relativo à raiz das pastas dos clientes, sempre com "/" */
+  caminhoRelativo: string
+  nomeOriginal: string
+  data: string | null
+  seguradora: string | null
+  criadoEm: string
+}
+
+/** Dados para anexar um PDF. `origem` é o caminho escolhido na caixa de diálogo do sistema. */
+export interface NovoDocumento {
+  clienteId: number
+  contratoId?: number
+  origem: string
+  tipo: TipoDocumento
+  data: string
+  seguradora: string
+}

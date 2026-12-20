@@ -33,6 +33,7 @@ function instalar(sobre: Partial<Api> = {}) {
     listarLixeira: vi.fn().mockResolvedValue([]),
     restaurarCliente: vi.fn().mockResolvedValue(undefined),
     listarContratos: vi.fn().mockResolvedValue([]),
+    listarDocumentos: vi.fn().mockResolvedValue([]),
     ...sobre
   } as unknown as Api
   window.api = a
@@ -155,7 +156,7 @@ describe('ficha', () => {
     expect(screen.getByLabelText('Nome')).toHaveValue('João Silva')
     expect(screen.getByLabelText('Observação')).toHaveValue('Cliente antigo')
     expect(await screen.findByText('Nenhum contrato cadastrado.')).toBeInTheDocument()
-    expect(screen.getByText(/PDFs: em construção/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Anexar PDF' })).toBeInTheDocument()
     await u.clear(screen.getByLabelText('Nome'))
     await u.type(screen.getByLabelText('Nome'), 'João S.')
     await u.click(screen.getByRole('button', { name: 'Salvar' }))

@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import type { Cliente, NovoCliente, TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
 import { ContratosCliente } from '../componentes/ContratosCliente'
+import { DocumentosCliente } from '../componentes/DocumentosCliente'
 import { Confirmar } from '../componentes/Confirmar'
 
 const campo: CSSProperties = { height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff', width: '100%' }
@@ -203,10 +204,7 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
       {cliente && (
         <>
           <ContratosCliente clienteId={cliente.id} />
-          <div style={cartao}>
-            <h3 style={{ margin: 0, fontSize: 18 }}>Documentos</h3>
-            <p style={{ margin: 0, color: '#5B6672' }}>PDFs: em construção (Tarefa 8).</p>
-          </div>
+          <DocumentosCliente clienteId={cliente.id} />
           <div>
             <Botao variante="perigo" onClick={() => setConfirmando(true)}>Mover para a Lixeira</Botao>
           </div>

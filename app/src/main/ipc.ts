@@ -1,7 +1,9 @@
-import { ipcMain } from 'electron'
+import { dialog, ipcMain, shell } from 'electron'
 import type { Api } from '@/shared/api'
 import { criarServicoAcesso, type ServicoAcesso } from './acesso'
-import { RAIZ_DADOS } from './config'
+import { RAIZ_CLIENTES, RAIZ_DADOS } from './config'
+import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
+import { listarDocumentos, obterDocumento } from './repos/documentos'
 import { hojeISO } from '@/shared/data'
 import { achaDuplicado, atualizarCliente, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
 import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
@@ -13,13 +15,20 @@ export const CANAIS: (keyof Api)[] = [
   'listarClientes', 'obterCliente', 'criarCliente', 'atualizarCliente', 'buscarDuplicado',
   'moverParaLixeira', 'listarLixeira', 'restaurarCliente',
   'listarContratos', 'criarContrato', 'cancelarContrato', 'reativarContrato',
-  'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario'
+  'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
+  'escolherPdf', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto). */
 export function registrarIpc(): ServicoAcesso {
   const acesso = criarServicoAcesso(RAIZ_DADOS)
   const db = () => acesso.obterDb()
+  // Só se anexa um caminho que a caixa de diálogo acabou de devolver (o renderer não escolhe caminhos sozinho).
+  const escolhidos = new Set<string>()
+  async function abrir(caminho: string): Promise<void> {
+    const erro = await shell.openPath(caminho)
+    if (erro) throw new Error('Não foi possível abrir. Confira se o arquivo ainda está na pasta.')
+  }
   const api: Api = {
     ...acesso,
     listarClientes: async (f, hoje) => buscarClientes(db(), f, hoje),
@@ -36,7 +45,28 @@ export function registrarIpc(): ServicoAcesso {
     reativarContrato: async (id) => reativarContrato(db(), id, hojeISO()),
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
-    darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data)
+    darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),
+    escolherPdf: async () => {
+      const r = await dialog.showOpenDialog({
+        title: 'Escolher PDF', properties: ['openFile'], filters: [{ name: 'PDF', extensions: ['pdf'] }]
+      })
+      if (r.canceled || r.filePaths.length === 0) return null
+      escolhidos.add(r.filePaths[0])
+      return r.filePaths[0]
+    },
+    anexarPdf: async (d) => {
+      if (!escolhidos.has(d.origem)) throw new Error('Escolha o arquivo PDF de novo.')
+      const doc = await anexarPdf(db(), RAIZ_CLIENTES, d)
+      escolhidos.delete(d.origem)
+      return doc
+    },
+    listarDocumentos: async (clienteId) => listarDocumentos(db(), clienteId),
+    abrirPdf: async (documentoId) => {
+      const d = obterDocumento(db(), documentoId)
+      if (!d) throw new Error('Documento não encontrado.')
+      await abrir(caminhoDoDocumento(RAIZ_CLIENTES, d.caminhoRelativo)) // recusa o que sair de RAIZ_CLIENTES
+    },
+    abrirPastaCliente: async (clienteId) => abrir(pastaDoCliente(db(), RAIZ_CLIENTES, clienteId))
   }
   for (const canal of CANAIS) {
     ipcMain.handle(`api:${canal}`, (_evento, ...args: unknown[]) =>
