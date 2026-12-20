@@ -11,7 +11,7 @@ export interface InicioProps {
 }
 
 const cartao: CSSProperties = { flex: '1 1 220px', background: '#fff', border: '1px solid #E5DFD6', borderRadius: 14, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }
-const botaoCartao: CSSProperties = { background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: '#1B2733' }
+const botaoCartao: CSSProperties = { minHeight: 44, background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: '#1B2733' }
 
 export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes }: InicioProps) {
   const hoje = useHoje()
@@ -48,9 +48,9 @@ export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes }: InicioProps) {
             <button
               type="button"
               onClick={() => aoAbrirRenovacoes('vencido')}
-              style={{ background: '#FBE4E1', color: '#A4261C', border: 0, borderRadius: 999, padding: '6px 14px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
+              style={{ background: '#FBE4E1', color: '#A4261C', border: 0, borderRadius: 999, padding: '0 16px', minHeight: 44, fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}
             >
-              {n.vencidos} {n.vencidos === 1 ? 'vencido' : 'vencidos'} sem resposta
+              {n.vencidos} {n.vencidos === 1 ? 'vencido' : 'vencidos'}
             </button>
           )}
         </div>

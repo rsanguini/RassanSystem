@@ -4,6 +4,7 @@ import { criarServicoAcesso, type ServicoAcesso } from './acesso'
 import { RAIZ_CLIENTES, RAIZ_DADOS } from './config'
 import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
 import { listarDocumentos, obterDocumento } from './repos/documentos'
+import { exigirHoje } from './guardas'
 import { hojeISO } from '@/shared/data'
 import { achaDuplicado, atualizarCliente, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
 import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
@@ -45,10 +46,10 @@ export function registrarIpc(): ServicoAcesso {
     criarContrato: async (d) => criarContrato(db(), d, hojeISO()),
     cancelarContrato: async (id, data, motivo) => cancelarContrato(db(), id, data, motivo),
     reativarContrato: async (id) => reativarContrato(db(), id, hojeISO()),
-    listarRenovaveis: async (hoje) => listarRenovaveis(db(), hoje),
+    listarRenovaveis: async (hoje) => listarRenovaveis(db(), exigirHoje(hoje)),
     marcarRenovacao: async (id, situacao) => marcarRenovacao(db(), id, situacao),
     renovar: async (id, nova) => renovar(db(), id, nova, hojeISO()),
-    contarInicio: async (hoje) => contarInicio(db(), hoje),
+    contarInicio: async (hoje) => contarInicio(db(), exigirHoje(hoje)),
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
     darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),

@@ -32,11 +32,11 @@ const MODOS: { id: Modo; rotulo: string }[] = [
 const rotuloProduto = (p: Produto) => PRODUTOS.find((x) => x.id === p)?.rotulo ?? p
 
 const chip = (ativo: boolean): CSSProperties => ({
-  minHeight: 40, padding: '0 16px', borderRadius: 999, fontSize: 15, fontWeight: 600, cursor: 'pointer',
+  minHeight: 44, padding: '0 16px', borderRadius: 999, fontSize: 15, fontWeight: 600, cursor: 'pointer',
   border: '1px solid #004182', background: ativo ? '#004182' : '#fff', color: ativo ? '#fff' : '#004182'
 })
 const opcao = (ativo: boolean): CSSProperties => ({
-  minHeight: 40, padding: '0 14px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer',
+  minHeight: 44, padding: '0 14px', borderRadius: 8, fontSize: 15, fontWeight: 600, cursor: 'pointer',
   border: '1px solid #004182', background: ativo ? '#004182' : '#fff', color: ativo ? '#fff' : '#004182'
 })
 const campo: CSSProperties = { height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff', width: '100%', boxSizing: 'border-box' }
@@ -177,7 +177,7 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
                     data-testid="cliente"
                     aria-label={`Abrir ficha de ${it.clienteNome}`}
                     onClick={() => aoAbrirCliente(it.clienteId)}
-                    style={{ background: 'none', border: 0, padding: 0, fontSize: 16, fontWeight: 700, color: '#004182', cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit' }}
+                    style={{ background: 'none', border: 0, padding: '0 4px', margin: '0 -4px', minHeight: 44, fontSize: 16, fontWeight: 700, color: '#004182', cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit' }}
                   >
                     {it.clienteNome}
                   </button>
@@ -185,7 +185,7 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
                   <strong data-testid="cliente" style={{ fontSize: 16 }}>{it.clienteNome}</strong>
                 )}
                 <div style={{ color: '#5B6672' }}>{rotuloProduto(it.produto)} · {it.seguradora}</div>
-                <div style={{ fontSize: 14, color: '#5B6672', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <div style={{ fontSize: 15, color: '#5B6672', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                   <span>{dias < 0 ? 'Venceu' : 'Vence'} em {dataBR(it.fim)}</span>
                   <span style={{ background: cor.fundo, color: cor.texto, borderRadius: 999, padding: '2px 10px', fontWeight: 600 }}>{textoDias(it.fim, hoje)}</span>
                 </div>
@@ -210,7 +210,7 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
         <button
           type="button"
           onClick={() => setVerConcluidos((v) => !v)}
-          style={{ alignSelf: 'flex-start', background: 'none', border: 0, color: '#004182', fontSize: 15, fontWeight: 600, padding: '8px 0', cursor: 'pointer', fontFamily: 'inherit' }}
+          style={{ alignSelf: 'flex-start', background: 'none', border: 0, color: '#004182', fontSize: 15, fontWeight: 600, padding: '0', minHeight: 44, cursor: 'pointer', fontFamily: 'inherit' }}
         >
           {verConcluidos ? 'Ocultar concluídos' : `Ver concluídos (${concluidos.length})`}
         </button>
@@ -230,7 +230,7 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
 function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-      <span style={{ fontSize: 13, fontWeight: 700, color: '#5B6672', width: 92 }}>{titulo}</span>
+      <span style={{ fontSize: 15, fontWeight: 700, color: '#5B6672', width: 110 }}>{titulo}</span>
       {children}
     </div>
   )

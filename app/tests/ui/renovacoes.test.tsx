@@ -162,7 +162,7 @@ describe('Renovacoes', () => {
     expect(await screen.findByText('Nenhuma renovação com esses filtros.')).toBeInTheDocument()
   })
 
-  it('erro ao salvar a vigência aparece na caixa e ela continua aberta; Cancelar mantém o item em concluídos', async () => {
+  it('erro ao salvar a vigência aparece na caixa e ela continua aberta', async () => {
     const a = instalar([item({ contratoId: 7, fim: '2027-01-09' })], {
       renovar: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:renovar': ValidacaoContrato: A nova vigência precisa terminar depois da anterior."))
     })
@@ -172,9 +172,26 @@ describe('Renovacoes', () => {
     const dlg = await screen.findByRole('alertdialog')
     await u.click(within(dlg).getByRole('button', { name: 'Salvar nova vigência' }))
     expect(await within(dlg).findByRole('alert')).toHaveTextContent('A nova vigência precisa terminar depois da anterior.')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(a.renovar).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancelar a nova vigência mantém o item em "Ver concluídos" como renovado e o botão reabre o formulário', async () => {
+    const a = instalar([item({ contratoId: 7, clienteNome: 'Ana', fim: '2027-01-09' })])
+    render(<Renovacoes />)
+    const u = userEvent.setup()
+    await u.click(await screen.findByRole('button', { name: 'Renovado' }))
+    const dlg = await screen.findByRole('alertdialog')
     await u.click(within(dlg).getByRole('button', { name: 'Cancelar' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
-    expect(a.renovar).toHaveBeenCalledTimes(1)
+    expect(a.renovar).not.toHaveBeenCalled()
+    // some da lista principal depois do destaque de 1,8 s e passa a concluídos
+    await u.click(await screen.findByRole('button', { name: 'Ver concluídos (1)' }, { timeout: 3000 }))
+    const li = screen.getByText('Ana').closest('li')!
+    expect(within(li).getByRole('button', { name: 'Renovado' })).toHaveAttribute('aria-pressed', 'true')
+    await u.click(within(li).getByRole('button', { name: 'Nova vigência' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('Início da nova vigência')).toHaveValue('2027-01-09')
   })
 
   it('erro ao marcar mostra aviso e não muda a situação', async () => {
@@ -200,6 +217,62 @@ describe('Renovacoes', () => {
   })
 })
 
+describe('Renovacoes: marcações em sequência, desmontagem e alvos de toque', () => {
+  it('marcar a linha B com a espera de A pendente solta A na hora (só uma linha fica segura por vez)', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 10, 0, 0) })
+    instalar([
+      item({ contratoId: 1, clienteNome: 'Ana', fim: '2027-01-05' }),
+      item({ contratoId: 2, clienteNome: 'Bia', fim: '2027-01-10' }),
+      item({ contratoId: 3, clienteNome: 'Caio', fim: '2027-01-15' })
+    ])
+    render(<Renovacoes />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    const linha = (n: string) => screen.getByText(n).closest('li')!
+    await act(async () => { fireEvent.click(within(linha('Ana')).getByRole('button', { name: 'Em negociação' })) })
+    expect(nomes()).toEqual(['Ana', 'Bia', 'Caio'])
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    await act(async () => { fireEvent.click(within(linha('Bia')).getByRole('button', { name: 'Aguardando cliente' })) })
+    // A reordena já (negociação vem depois de aguardando/sem contato); B segue destacada na posição antiga
+    expect(linha('Ana')).not.toHaveAttribute('data-destacado')
+    expect(linha('Bia')).toHaveAttribute('data-destacado', 'true')
+    expect(nomes()).toEqual(['Bia', 'Caio', 'Ana'])
+    await act(async () => { await vi.advanceTimersByTimeAsync(1800) })
+    expect(linha('Bia')).not.toHaveAttribute('data-destacado')
+    expect(nomes()).toEqual(['Caio', 'Bia', 'Ana'])
+  })
+
+  it('desmontar com o destaque pendente não deixa timers nem avisos', async () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 20, 10, 0, 0) })
+    const erros = vi.spyOn(console, 'error').mockImplementation(() => {})
+    instalar([item({ contratoId: 1, clienteNome: 'Ana' })])
+    const { unmount } = render(<Renovacoes />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Em negociação' })) })
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(erros).not.toHaveBeenCalled()
+    erros.mockRestore()
+  })
+
+  it('botões de situação, filtros, nome do cliente e "Ver concluídos" têm 44 px ou mais e texto de 15 px ou mais', async () => {
+    instalar([
+      item({ contratoId: 1, clienteNome: 'Ana' }),
+      item({ contratoId: 2, clienteNome: 'Davi', situacao: 'renovado' })
+    ])
+    render(<Renovacoes aoAbrirCliente={vi.fn()} />)
+    await screen.findByText('Ana')
+    const ok = (el: HTMLElement) => {
+      expect(parseInt(el.style.minHeight, 10), el.textContent ?? '').toBeGreaterThanOrEqual(44)
+      expect(parseInt(el.style.fontSize, 10), el.textContent ?? '').toBeGreaterThanOrEqual(15)
+    }
+    const li = screen.getByText('Ana').closest('li')!
+    within(li).getAllByRole('button').forEach(ok)
+    screen.getAllByRole('button', { name: /^(Filtrar|Ordenar)/ }).forEach(ok)
+    ok(screen.getByRole('button', { name: 'Ver concluídos (1)' }))
+  })
+})
+
 describe('Inicio', () => {
   const cont = (o: Partial<ContagemInicio> = {}): ContagemInicio =>
     ({ ate30: 4, de31a60: 7, vencidos: 2, cotacoesParaRetornar: 5, ...o })
@@ -211,8 +284,16 @@ describe('Inicio', () => {
     expect(c30).toHaveTextContent('4')
     expect(screen.getByRole('button', { name: /Vencem de 31 a 60 dias/ })).toHaveTextContent('7')
     expect(screen.getByRole('button', { name: /Cotações para retornar/ })).toHaveTextContent('5')
-    expect(screen.getByRole('button', { name: '2 vencidos sem resposta' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '2 vencidos' })).toBeInTheDocument()
     expect(a.contarInicio).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/))
+  })
+
+  it('o destaque de vencidos tem alvo de toque de 44 px e texto de 15 px', async () => {
+    instalar([], { contarInicio: vi.fn().mockResolvedValue(cont()) })
+    render(<Inicio aoAbrirRenovacoes={vi.fn()} aoAbrirCotacoes={vi.fn()} />)
+    const b = await screen.findByRole('button', { name: '2 vencidos' })
+    expect(parseInt(b.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+    expect(parseInt(b.style.fontSize, 10)).toBeGreaterThanOrEqual(15)
   })
 
   it('sem vencidos não mostra o destaque; com 1 usa o singular', async () => {
@@ -223,7 +304,7 @@ describe('Inicio', () => {
     unmount()
     instalar([], { contarInicio: vi.fn().mockResolvedValue(cont({ vencidos: 1 })) })
     render(<Inicio aoAbrirRenovacoes={vi.fn()} aoAbrirCotacoes={vi.fn()} />)
-    expect(await screen.findByRole('button', { name: '1 vencido sem resposta' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '1 vencido' })).toBeInTheDocument()
   })
 
   it('clicar nos cartões navega com o filtro certo', async () => {
@@ -236,7 +317,7 @@ describe('Inicio', () => {
     expect(reno).toHaveBeenLastCalledWith('ate30')
     await u.click(screen.getByRole('button', { name: /Vencem de 31 a 60 dias/ }))
     expect(reno).toHaveBeenLastCalledWith('de31a60')
-    await u.click(screen.getByRole('button', { name: '2 vencidos sem resposta' }))
+    await u.click(screen.getByRole('button', { name: '2 vencidos' }))
     expect(reno).toHaveBeenLastCalledWith('vencido')
     await u.click(screen.getByRole('button', { name: /Cotações para retornar/ }))
     expect(cot).toHaveBeenCalled()

@@ -66,7 +66,7 @@ describe('listarRenovaveis', () => {
     }])
   })
 
-  it('exclui cancelados e clientes na Lixeira (e volta ao restaurar não é coberto: só a exclusão)', () => {
+  it('exclui contratos cancelados e contratos de clientes na Lixeira', () => {
     const cancelado = ctr('2027-01-10')
     cancelarContrato(db, cancelado.id, HOJE, 'Preço')
     const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id

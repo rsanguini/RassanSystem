@@ -43,10 +43,18 @@ describe('useHoje', () => {
     expect(result.current).toBe('2026-12-22')
   })
 
-  it('não usa UTC: 22h no fuso local ainda é o mesmo dia', () => {
-    vi.setSystemTime(new Date(2026, 11, 20, 22, 30, 0))
-    const { result } = renderHook(() => useHoje())
-    expect(result.current).toBe('2026-12-20')
+  it('não usa UTC: 22h30 locais ainda é o mesmo dia, mesmo quando o UTC já virou (fuso UTC-3 fixado)', () => {
+    const antes = process.env.TZ
+    process.env.TZ = 'America/Sao_Paulo' // sem horário de verão em dezembro/2026: UTC-3
+    try {
+      vi.setSystemTime(new Date('2026-12-21T01:30:00Z')) // 22h30 do dia 20 em São Paulo
+      expect(new Date().toISOString().slice(0, 10)).toBe('2026-12-21') // o UTC já virou
+      const { result } = renderHook(() => useHoje())
+      expect(result.current).toBe('2026-12-20')
+    } finally {
+      if (antes === undefined) delete process.env.TZ
+      else process.env.TZ = antes
+    }
   })
 
   it('limpa timer e ouvintes ao desmontar', () => {

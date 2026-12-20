@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { dataBR, hojeISO } from '@/shared/data'
-import { diasParaVencer } from '@/shared/dominio'
 import type { FiltroClientes, ResumoCliente, TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
+import { COR_FAIXA, textoDias } from '../faixas'
 import { Ficha } from './Ficha'
 
 type Chip = 'todos' | 'pessoa' | 'empresa' | 'vence30'
@@ -12,20 +12,6 @@ const CHIPS: { id: Chip; rotulo: string }[] = [
   { id: 'empresa', rotulo: 'Empresa' },
   { id: 'vence30', rotulo: 'Vence em 30 dias' }
 ]
-
-const COR_FAIXA = {
-  vencido: { fundo: '#FBE4E1', texto: '#A4261C' },
-  ate30: { fundo: '#FCEFD3', texto: '#7A4B00' },
-  de31a60: { fundo: '#F1EBE3', texto: '#5B4A36' },
-  em_dia: { fundo: '#EAF1F8', texto: '#004182' }
-} as const
-
-function textoDias(fim: string, hoje: string): string {
-  const d = diasParaVencer(fim, hoje)
-  if (d < 0) return `vencido há ${-d} ${-d === 1 ? 'dia' : 'dias'}`
-  if (d === 0) return 'vence hoje'
-  return `em ${d} ${d === 1 ? 'dia' : 'dias'}`
-}
 
 const ROTULO_TIPO: Record<TipoCliente, string> = { pessoa: 'Pessoa', empresa: 'Empresa' }
 
