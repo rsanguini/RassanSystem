@@ -4,7 +4,7 @@ import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { abrirBanco, migrar, type Db } from '@/main/banco'
 import { analisarPastas, criarSessaoImportacao, executarImportacao } from '@/main/importador'
@@ -241,7 +241,8 @@ describe('executarImportacao', () => {
   })
 
   it('nomes com caracteres ilegais no Windows, ponto final e nome reservado funcionam', async () => {
-    pdf(orc, 'Ana: "A/B"? *Cia*.', 'a.pdf')
+    // no Windows a pasta de origem não pode ter esses caracteres (nem existir); lá só o ponto final e CON são exercitados
+    pdf(orc, process.platform === 'win32' ? 'Ana Cia' : 'Ana: "A/B"? *Cia*.', 'a.pdf')
     pdf(orc, 'CON', 'b.pdf')
     const r = await executarImportacao(db, raiz, plano())
     expect(r).toMatchObject({ clientes: 2, pdfs: 2, falhas: [] })
@@ -348,7 +349,7 @@ describe('importação: pastas e tamanhos (S2)', () => {
     expect(() => s.definirPasta('orcamentos', join(pasta, 'Rassan', 'Backups'))).toThrow(msg)
     expect(() => s.definirPasta('orcamentos', join(pasta, 'Rassan'))).toThrow(msg) // a própria C:\Rassan
     expect(() => s.definirPasta('orcamentos', pasta)).toThrow(msg) // contém C:\Rassan
-    expect(() => s.definirPasta('orcamentos', '/')).toThrow(msg) // acima
+    expect(() => s.definirPasta('orcamentos', parse(pasta).root)).toThrow(msg) // acima (raiz do disco onde está o programa)
   })
 
   it('plano grande demais é recusado com mensagem clara e para cedo', () => {

@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { criarServicoAcesso, type ServicoAcesso } from '@/main/acesso'
 import { anexarPdf, caminhoDoDocumento } from '@/main/arquivos'
@@ -75,7 +75,7 @@ describe('fluxo completo com dados de exemplo', () => {
     const arquivoPdf = caminhoDoDocumento(clientes, doc.caminhoRelativo)
     expect(existsSync(arquivoPdf)).toBe(true)
     expect(basename(arquivoPdf)).toBe('2026-01-10_Apolice_PortoSeguro.pdf')
-    expect(arquivoPdf).not.toMatch(/[:*?"<>|]/)
+    expect(relative(clientes, arquivoPdf)).not.toMatch(/[:*?"<>|]/) // só a parte dentro de Clientes (o prefixo C: é do disco)
     expect(readFileSync(arquivoPdf).equals(readFileSync(origem))).toBe(true)
     expect(listarDocumentos(db, cliente.id)).toHaveLength(1)
 
