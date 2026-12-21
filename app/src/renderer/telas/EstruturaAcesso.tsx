@@ -15,7 +15,7 @@ export const estiloCampo: CSSProperties = {
 export const estiloRotulo: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 6,
+  gap: 8,
   fontWeight: 600,
   fontSize: 15
 }
@@ -25,55 +25,38 @@ export const estiloErro: CSSProperties = { margin: 0, color: '#A4261C', fontSize
 /** Fundo azul com a apresentação à esquerda e o cartão branco à direita (Login.dc.html). */
 export function EstruturaAcesso({ children }: { children: ReactNode }) {
   return (
-    <div
-      style={{
-        minHeight: '100%',
-        background: '#004182',
-        color: '#fff',
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 96,
-        padding: 64,
-        boxSizing: 'border-box'
-      }}
-    >
-      <div style={{ width: 520, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 28 }}>
-        <img src={logo} alt="Rassan Corretora de Seguros" style={{ width: 300, height: 'auto' }} />
-        <div style={{ height: 3, width: 80, background: '#A88E71' }} />
-        <h1 style={{ margin: 0, fontSize: 64, lineHeight: 1.02, fontWeight: 800, letterSpacing: '-0.04em' }}>
-          Tudo dos seus clientes <span style={{ color: '#A88E71' }}>num só lugar</span>
-        </h1>
-        <p style={{ margin: 0, fontSize: 20, lineHeight: 1.5, color: '#D6E0EC' }}>
-          Vencimentos, cotações, renovações e documentos. Funciona sem internet.
-        </p>
+    <div className="acesso-pagina">
+      <div className="acesso-conteudo">
+        <div className="acesso-apresentacao">
+          <img className="acesso-logo" src={logo} alt="Rassan Corretora de Seguros" />
+          <div className="acesso-filete" />
+          <h1 className="acesso-titulo">
+            Tudo dos seus clientes <span style={{ color: '#A88E71' }}>num só lugar</span>
+          </h1>
+          <p className="acesso-subtexto">Vencimentos, cotações, renovações e documentos. Funciona sem internet.</p>
+        </div>
+        <main className="acesso-cartao">{children}</main>
       </div>
-      <main
-        style={{
-          width: 440,
-          maxWidth: '100%',
-          boxSizing: 'border-box',
-          background: '#fff',
-          color: '#1B2733',
-          borderRadius: 20,
-          padding: 40,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 20
-        }}
-      >
-        {children}
-      </main>
     </div>
   )
 }
 
+/** Aviso em destaque dentro do cartão (fundo areia, borda dourada). */
+export const estiloAviso: CSSProperties = {
+  background: '#F5EEE4',
+  border: '1px solid #A88E71',
+  borderRadius: 10,
+  padding: '14px 16px',
+  fontSize: 15,
+  lineHeight: 1.5
+}
+
 export const estiloTitulo: CSSProperties = {
   margin: 0,
-  fontSize: 26,
-  fontWeight: 800,
-  letterSpacing: '-0.02em',
+  fontSize: 24,
+  fontWeight: 700,
+  lineHeight: 1.25,
+  letterSpacing: '-0.01em',
   color: '#004182'
 }
-export const estiloTexto: CSSProperties = { margin: 0, color: '#5B6672', lineHeight: 1.5 }
+export const estiloTexto: CSSProperties = { margin: 0, color: '#5B6672', fontSize: 16, lineHeight: 1.5 }

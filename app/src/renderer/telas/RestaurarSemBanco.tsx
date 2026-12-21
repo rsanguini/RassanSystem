@@ -59,7 +59,7 @@ export function RestaurarSemBanco({ aoVoltar, computadorNovo = false }: { aoVolt
       {feito ? (
         <p role="status" style={estiloTexto}>Backup restaurado. O programa vai abrir de novo.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {computadorNovo ? (
             <p style={estiloTexto}>
               Use num computador novo ou quando a pasta de dados se perdeu. A tela lista os backups encontrados em

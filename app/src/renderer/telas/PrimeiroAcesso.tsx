@@ -5,6 +5,7 @@ import { RestaurarSemBanco } from './RestaurarSemBanco'
 import {
   EstruturaAcesso,
   estiloCampo,
+  estiloAviso,
   estiloErro,
   estiloRotulo,
   estiloTexto,
@@ -87,7 +88,7 @@ export function PrimeiroAcesso({ aoConcluir }: { aoConcluir: () => void }) {
       <p style={estiloTexto}>
         Crie a senha que vai abrir o sistema neste computador. Ela é pedida toda vez que o programa abrir.
       </p>
-      <form onSubmit={criar} style={{ display: 'flex', flexDirection: 'column', gap: 20 }} noValidate>
+      <form onSubmit={criar} style={{ display: 'flex', flexDirection: 'column', gap: 18 }} noValidate>
         <label style={estiloRotulo}>
           Senha
           <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoFocus style={estiloCampo} />
@@ -96,16 +97,7 @@ export function PrimeiroAcesso({ aoConcluir }: { aoConcluir: () => void }) {
           Repita a senha
           <input type="password" value={repita} onChange={(e) => setRepita(e.target.value)} style={estiloCampo} />
         </label>
-        <div
-          style={{
-            background: '#F5EEE4',
-            border: '1px solid #A88E71',
-            borderRadius: 10,
-            padding: '14px 16px',
-            fontSize: 14,
-            lineHeight: 1.5
-          }}
-        >
+        <div style={estiloAviso}>
           Depois de criar a senha, o sistema mostra um <strong>código de recuperação</strong>. Imprima e guarde em local
           seguro: ele é a única forma de entrar se a senha for esquecida.
         </div>

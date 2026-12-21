@@ -69,7 +69,7 @@ export function Login({ aoEntrar }: { aoEntrar: () => void }) {
       <EstruturaAcesso>
         <h2 style={estiloTitulo}>Esqueci a senha</h2>
         <p style={estiloTexto}>Digite o código de recuperação impresso no primeiro acesso e escolha uma nova senha.</p>
-        <form onSubmit={recuperar} style={{ display: 'flex', flexDirection: 'column', gap: 20 }} noValidate>
+        <form onSubmit={recuperar} style={{ display: 'flex', flexDirection: 'column', gap: 18 }} noValidate>
           <label style={estiloRotulo}>
             Código de recuperação
             <input value={codigo} onChange={(e) => setCodigo(e.target.value)} autoFocus autoComplete="off" style={estiloCampo} />
@@ -98,7 +98,7 @@ export function Login({ aoEntrar }: { aoEntrar: () => void }) {
     <EstruturaAcesso>
       <h2 style={estiloTitulo}>Entrar</h2>
       <p style={estiloTexto}>Digite a senha para abrir o sistema.</p>
-      <form onSubmit={entrar} style={{ display: 'flex', flexDirection: 'column', gap: 20 }} noValidate>
+      <form onSubmit={entrar} style={{ display: 'flex', flexDirection: 'column', gap: 18 }} noValidate>
         <label style={estiloRotulo}>
           Senha
           <input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoFocus style={estiloCampo} />
