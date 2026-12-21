@@ -1,16 +1,20 @@
 import type {
+  EdicaoBeneficiario, FiltroPlanosSaude, ItemPlanoSaude, MovimentoSaude, ResumoPlanosSaude,
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
   Cotacao, Etapa, FiltroCancelados, FiltroCotacoes, FiltroLixeira, FiltroRenovacoes, FiltroSinistros, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, NovoOrcamentoRapido, PdfEscolhido, PlanoImportacao, ResultadoOrcamentoRapido, ResultadoBuscaRapida, ResultadoSugestoes, ResultadoImportacao, SecaoAtencao, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
-/** chaves_ausentes: chaves.json não existe (o banco existe); chaves_invalidas: existe mas está estragado */
-export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas' | 'chaves_ausentes'
+/**
+ * chaves_ausentes: chaves.json não existe (o banco existe); chaves_invalidas: existe mas está estragado;
+ * atualizacao_falhou: o banco é de uma versão antiga e a cópia de segurança antes de atualizar falhou (nada mudou)
+ */
+export type MotivoEntrada = 'senha_incorreta' | 'banco_ilegivel' | 'chaves_invalidas' | 'chaves_ausentes' | 'atualizacao_falhou'
 
 export type ResultadoEntrada = { ok: true } | { ok: false; motivo: MotivoEntrada }
 
 export type ResultadoEntradaCodigo =
   | { ok: true }
-  | { ok: false; motivo: 'codigo_incorreto' | 'senha_curta' | 'banco_ilegivel' | 'chaves_invalidas' | 'chaves_ausentes' }
+  | { ok: false; motivo: 'codigo_incorreto' | 'senha_curta' | 'banco_ilegivel' | 'chaves_invalidas' | 'chaves_ausentes' | 'atualizacao_falhou' }
 
 export type ResultadoTrocaSenha =
   | { ok: true }
@@ -117,6 +121,12 @@ export interface Api {
   listarBeneficiarios(contratoId: number): Promise<Beneficiario[]>
   adicionarBeneficiario(contratoId: number, b: NovoBeneficiario): Promise<void>
   darSaidaBeneficiario(id: number, data: string): Promise<void>
+  atualizarBeneficiario(id: number, dados: EdicaoBeneficiario): Promise<void>
+  /** planos de saúde: uma linha por contrato, com vidas, mensalidade e aniversário (reajuste) */
+  listarPlanosSaude(filtro: FiltroPlanosSaude | undefined, hoje: string): Promise<ItemPlanoSaude[]>
+  resumoSaude(hoje: string): Promise<ResumoPlanosSaude>
+  /** entradas e saídas de beneficiários no mês AAAA-MM */
+  movimentoSaude(mes: string, hoje: string): Promise<MovimentoSaude>
   // PDFs. O renderer só manda ids; o caminho do arquivo a anexar vem da caixa de diálogo (`escolherPdf`).
   /** Abre a caixa "Escolher arquivo" (só PDF). Devolve o caminho ou null se cancelou. */
   escolherPdf(): Promise<string | null>

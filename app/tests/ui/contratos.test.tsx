@@ -21,7 +21,7 @@ const saude: ContratoFicha = {
 const pessoas = (n: number): Beneficiario[] =>
   Array.from({ length: n }, (_, i) => ({
     id: i + 1, contratoId: 2, nome: `Pessoa ${i + 1}`, nascimento: null, parentesco: 'titular', entrada: '2026-06-01',
-    saida: i === 5 ? '2026-12-01' : null
+    saida: i === 5 ? '2026-12-01' : null, valorMensal: i === 0 ? 450.9 : null
   }))
 
 function instalar(sobre: Partial<Api> = {}) {
@@ -35,6 +35,7 @@ function instalar(sobre: Partial<Api> = {}) {
     listarDocumentosSinistro: vi.fn().mockResolvedValue([]),
     adicionarBeneficiario: vi.fn().mockResolvedValue(undefined),
     darSaidaBeneficiario: vi.fn().mockResolvedValue(undefined),
+    atualizarBeneficiario: vi.fn().mockResolvedValue(undefined),
     ...sobre
   } as unknown as Api
   window.api = a
@@ -221,47 +222,91 @@ describe('contratos na ficha', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Este contrato já está cancelado.')
   })
 
-  it('plano empresarial: 4 beneficiários, "ver todos", vidas ativas; outros produtos não têm tabela', async () => {
+  it('plano de saúde: bloco Beneficiários e vidas aberto, 10 primeiros, "ver todos"; outros produtos não têm tabela', async () => {
     const u = userEvent.setup()
     const a = instalar({
       listarContratos: vi.fn().mockResolvedValue([base, saude]),
+      listarBeneficiarios: vi.fn().mockResolvedValue(pessoas(12))
+    })
+    render(<ContratosCliente clienteId={7} />)
+    const bloco = await screen.findByRole('region', { name: 'Beneficiários e vidas' })
+    expect(within(bloco).getByRole('heading', { name: 'Beneficiários e vidas' })).toBeInTheDocument()
+    await waitFor(() => expect(within(bloco).getAllByRole('row')).toHaveLength(1 + 10))
+    expect(screen.getByText('Pessoa 10')).toBeInTheDocument()
+    expect(screen.queryByText('Pessoa 11')).not.toBeInTheDocument()
+    expect(a.listarBeneficiarios).toHaveBeenCalledTimes(1) // só o contrato de saúde
+    await u.click(screen.getByRole('button', { name: 'Ver todos (12)' }))
+    expect(within(bloco).getAllByRole('row')).toHaveLength(1 + 12)
+    await u.click(screen.getByRole('button', { name: 'Mostrar menos' }))
+    expect(within(bloco).getAllByRole('row')).toHaveLength(1 + 10)
+  })
+
+  it('mostra mensalidade por vida (R$), entrada e saída, e os totais calculados no main', async () => {
+    instalar({
+      listarContratos: vi.fn().mockResolvedValue([{
+        ...saude, totaisSaude: { vidasAtivas: 5, titulares: 3, dependentes: 2, mensalidade: 2345.6, origemMensalidade: 'vidas', vidasSemValor: 4 }
+      }]),
       listarBeneficiarios: vi.fn().mockResolvedValue(pessoas(6))
     })
     render(<ContratosCliente clienteId={7} />)
-    expect(await screen.findByText('Beneficiários · 5 vidas ativas')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(1 + 4))
-    expect(screen.getByText('Pessoa 4')).toBeInTheDocument()
-    expect(screen.queryByText('Pessoa 5')).not.toBeInTheDocument()
-    expect(a.listarBeneficiarios).toHaveBeenCalledTimes(1) // só o contrato de saúde
-    await u.click(screen.getByRole('button', { name: 'Ver todos (6)' }))
-    expect(screen.getAllByRole('row')).toHaveLength(1 + 6)
-    await u.click(screen.getByRole('button', { name: 'Mostrar menos' }))
-    expect(screen.getAllByRole('row')).toHaveLength(1 + 4)
+    expect(await screen.findByTestId('totais-saude')).toHaveTextContent(
+      '5 vidas ativas · 3 titulares · 2 dependentes · Mensalidade total R$ 2.345,60 · 4 vidas sem valor'
+    )
+    const linha1 = (await screen.findByText('Pessoa 1')).closest('tr')!
+    expect(linha1).toHaveTextContent('R$ 450,90')
+    expect(linha1).toHaveTextContent('01/06/2026')
+    expect(screen.getByText('Pessoa 6').closest('tr')).toHaveTextContent('01/12/2026')
+    expect(within(screen.getByText('Pessoa 6').closest('tr')!).queryByRole('button', { name: /Dar saída/ })).not.toBeInTheDocument()
+    for (const h of ['Nome', 'Vínculo', 'Nascimento', 'Entrada', 'Saída', 'Mensalidade']) {
+      expect(screen.getByRole('columnheader', { name: h })).toBeInTheDocument()
+    }
   })
 
-  it('plano individual não mostra a tabela de beneficiários', async () => {
+  it('sem valores por vida: total é o prêmio do contrato', async () => {
+    instalar({
+      listarContratos: vi.fn().mockResolvedValue([{
+        ...saude, totaisSaude: { vidasAtivas: 1, titulares: 1, dependentes: 0, mensalidade: 2500.5, origemMensalidade: 'premio', vidasSemValor: 1 }
+      }])
+    })
+    render(<ContratosCliente clienteId={7} />)
+    expect(await screen.findByTestId('totais-saude')).toHaveTextContent('1 vida ativa · 1 titular · 0 dependentes · Mensalidade total R$ 2.500,50 (prêmio do contrato)')
+    expect(screen.getByText(/Nenhum beneficiário cadastrado/)).toBeInTheDocument()
+  })
+
+  it('plano individual também mostra o bloco de beneficiários', async () => {
     const a = instalar({
       listarContratos: vi.fn().mockResolvedValue([{ ...saude, camposProduto: { tipo_plano: 'individual', aniversario: '2027-06-01' } }])
     })
     render(<ContratosCliente clienteId={7} />)
-    await screen.findByRole('article')
-    expect(screen.queryByText(/Beneficiários ·/)).not.toBeInTheDocument()
-    expect(a.listarBeneficiarios).not.toHaveBeenCalled()
+    expect(await screen.findByRole('region', { name: 'Beneficiários e vidas' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Adicionar beneficiário' })).toBeInTheDocument()
+    await waitFor(() => expect(a.listarBeneficiarios).toHaveBeenCalledWith(2))
   })
 
-  it('adiciona beneficiário e dá saída (com confirmação)', async () => {
+  it('adiciona beneficiário com mensalidade e dá saída (com confirmação)', async () => {
     const u = userEvent.setup()
     const a = instalar({
       listarContratos: vi.fn().mockResolvedValue([saude]),
       listarBeneficiarios: vi.fn().mockResolvedValue(pessoas(2))
     })
     render(<ContratosCliente clienteId={7} />)
-    await u.click(await screen.findByRole('button', { name: 'Novo beneficiário' }))
-    await u.click(screen.getByRole('button', { name: 'Adicionar beneficiário' }))
+    await u.click(await screen.findByRole('button', { name: 'Adicionar beneficiário' }))
+    await u.click(screen.getByRole('button', { name: 'Salvar beneficiário' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Informe o nome do beneficiário.')
     await u.type(screen.getByLabelText('Nome do beneficiário'), 'Nova Pessoa')
-    await u.click(screen.getByRole('button', { name: 'Adicionar beneficiário' }))
-    await waitFor(() => expect(a.adicionarBeneficiario).toHaveBeenCalledWith(2, { nome: 'Nova Pessoa', nascimento: undefined, parentesco: 'titular' }))
+    await u.type(screen.getByLabelText('Mensalidade (R$)'), 'abc')
+    await u.click(screen.getByRole('button', { name: 'Salvar beneficiário' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Mensalidade/)
+    expect(a.adicionarBeneficiario).not.toHaveBeenCalled()
+    await u.clear(screen.getByLabelText('Mensalidade (R$)'))
+    await u.type(screen.getByLabelText('Mensalidade (R$)'), '1.234,56')
+    await u.selectOptions(screen.getByLabelText('Vínculo'), 'dependente')
+    await u.type(screen.getByLabelText('Entrada no plano'), '2026-12-01')
+    await u.click(screen.getByRole('button', { name: 'Salvar beneficiário' }))
+    await waitFor(() => expect(a.adicionarBeneficiario).toHaveBeenCalledWith(2, {
+      nome: 'Nova Pessoa', nascimento: undefined, parentesco: 'dependente', entrada: '2026-12-01', valorMensal: 1234.56
+    }))
+    expect(screen.queryByRole('button', { name: 'Salvar beneficiário' })).not.toBeInTheDocument()
 
     await u.click(await screen.findByRole('button', { name: 'Dar saída Pessoa 1' }))
     await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
@@ -269,6 +314,41 @@ describe('contratos na ficha', () => {
     await u.click(screen.getByRole('button', { name: 'Dar saída Pessoa 1' }))
     await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sim, dar saída' }))
     await waitFor(() => expect(a.darSaidaBeneficiario).toHaveBeenCalledWith(1, expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)))
+  })
+
+  it('editar beneficiário: abre preenchido (mensalidade em formato brasileiro) e salva pelo main', async () => {
+    const u = userEvent.setup()
+    const a = instalar({
+      listarContratos: vi.fn().mockResolvedValue([saude]),
+      listarBeneficiarios: vi.fn().mockResolvedValue(pessoas(6))
+    })
+    render(<ContratosCliente clienteId={7} />)
+    await u.click(await screen.findByRole('button', { name: 'Editar Pessoa 1' }))
+    const form = screen.getByRole('group', { name: 'Editar beneficiário' })
+    expect(within(form).getByLabelText('Nome do beneficiário')).toHaveValue('Pessoa 1')
+    expect(within(form).getByLabelText('Mensalidade (R$)')).toHaveValue('450,90')
+    expect(within(form).getByLabelText('Entrada no plano')).toHaveValue('2026-06-01')
+    expect(within(form).queryByLabelText('Saída do plano')).not.toBeInTheDocument()
+    await u.clear(within(form).getByLabelText('Mensalidade (R$)'))
+    await u.type(within(form).getByLabelText('Mensalidade (R$)'), '500')
+    await u.click(within(form).getByRole('button', { name: 'Salvar alterações' }))
+    await waitFor(() => expect(a.atualizarBeneficiario).toHaveBeenCalledWith(1, {
+      nome: 'Pessoa 1', parentesco: 'titular', nascimento: null, entrada: '2026-06-01', valorMensal: 500
+    }))
+    // quem já saiu: a data de saída pode ser corrigida
+    await u.click(await screen.findByRole('button', { name: 'Editar Pessoa 6' }))
+    expect(screen.getByLabelText('Saída do plano')).toHaveValue('2026-12-01')
+    await u.click(screen.getByRole('button', { name: 'Salvar alterações' }))
+    await waitFor(() => expect(a.atualizarBeneficiario).toHaveBeenLastCalledWith(6, expect.objectContaining({ saida: '2026-12-01', valorMensal: null })))
+  })
+
+  it('vindo de Planos de saúde: o contrato pedido fica em destaque', async () => {
+    instalar({ listarContratos: vi.fn().mockResolvedValue([base, saude]) })
+    render(<ContratosCliente clienteId={7} focoContratoId={2} />)
+    const art = await screen.findByRole('article', { name: 'Contrato Convênios médicos e saúde Amil' })
+    expect(art).toHaveAttribute('data-destaque', 'sim')
+    await waitFor(() => expect(art).toHaveFocus())
+    expect(screen.getByRole('article', { name: 'Contrato Automóvel Porto' })).not.toHaveAttribute('data-destaque')
   })
 })
 

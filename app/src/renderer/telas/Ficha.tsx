@@ -29,9 +29,11 @@ export interface FichaProps {
   id: number | null
   aoVoltar: () => void
   aoSalvarNovo: (id: number) => void
+  /** contrato a mostrar em destaque (rola até ele) */
+  focoContratoId?: number | null
 }
 
-export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
+export function Ficha({ id, aoVoltar, aoSalvarNovo, focoContratoId = null }: FichaProps) {
   const [cliente, setCliente] = useState<Cliente | null>(null)
   const [dados, setDados] = useState<NovoCliente>(VAZIO)
   /** o que cada campo mostrava ao abrir: só o que mudou em relação a isso é validado (dado legado abre e salva) */
@@ -174,7 +176,7 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
 
   const secoes = cliente && (
     <>
-      <ContratosCliente clienteId={cliente.id} />
+      <ContratosCliente clienteId={cliente.id} focoContratoId={focoContratoId} />
       <DocumentosCliente clienteId={cliente.id} />
     </>
   )

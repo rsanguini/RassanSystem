@@ -3,7 +3,7 @@ import logo from './assets/logo-branca.png'
 import { BuscaRapida } from './componentes/BuscaRapida'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
 import {
-  definirFiltros, PADRAO_CLIENTES, PADRAO_COTACOES, PADRAO_RENOVACOES, PADRAO_SINISTROS
+  definirFiltros, PADRAO_COTACOES, PADRAO_RENOVACOES, PADRAO_SAUDE, PADRAO_SINISTROS, PADRAO_CLIENTES
 } from './filtros'
 import type { IdSecaoAtencao } from '@/shared/tipos'
 import { Cancelamentos } from './telas/Cancelamentos'
@@ -15,6 +15,7 @@ import { Inicio } from './telas/Inicio'
 import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
 import { NovoOrcamento } from './telas/NovoOrcamento'
+import { PlanosSaude } from './telas/PlanosSaude'
 import { PrimeiroAcesso } from './telas/PrimeiroAcesso'
 import { Renovacoes, type FiltroFaixa } from './telas/Renovacoes'
 import { Sinistros } from './telas/Sinistros'
@@ -27,8 +28,10 @@ function Shell() {
   const [versao, setVersao] = useState(0)
   // pedido de navegação entre telas: ficha aberta a partir de Renovações, da busca rápida ou do Início
   const [clienteAberto, setClienteAberto] = useState<number | null>(null)
+  // contrato a destacar na ficha (vindo de Planos de saúde)
+  const [contratoAberto, setContratoAberto] = useState<number | null>(null)
   const ir = (item: ItemMenu) => { setAtual(item); setVersao((v) => v + 1) }
-  const abrirCliente = (id: number) => { setClienteAberto(id); ir('clientes') }
+  const abrirCliente = (id: number, contratoId: number | null = null) => { setClienteAberto(id); setContratoAberto(contratoId); ir('clientes') }
   /** Início → tela com o filtro pronto ("Ver todos"). O filtro é gravado por inteiro, sem sobras de buscas anteriores. */
   const verTodos = (secao: IdSecaoAtencao) => {
     setClienteAberto(null)
@@ -37,7 +40,7 @@ function Shell() {
     else if (secao === 'ate30') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'ate30' }); ir('renovacoes') }
     else if (secao === 'de31a60') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'de31a60' }); ir('renovacoes') }
     else if (secao === 'cotacoes') { definirFiltros('cotacoes', { ...PADRAO_COTACOES, retorno: 'pendente' }); ir('cotacoes') }
-    else { definirFiltros('clientes', { ...PADRAO_CLIENTES, produto: 'convenios_saude' }); ir('clientes') }
+    else { definirFiltros('saude', { ...PADRAO_SAUDE, faixa: 'ate60' }); ir('saude') }
   }
   const abrirRenovacoes = (faixa: FiltroFaixa) => { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa }); ir('renovacoes') }
   const titulo = atual === 'importar' ? 'Importar pastas antigas' : ITENS_MENU.find((i) => i.id === atual)!.rotulo
@@ -57,7 +60,7 @@ function Shell() {
       >
         <img src={logo} alt="Rassan Corretora de Seguros" style={{ width: 200, height: 'auto', margin: '0 8px' }} />
         <div style={{ height: 2, width: 56, background: '#A88E71', margin: '0 8px' }} />
-        <Menu atual={atual} aoSelecionar={(i) => { setClienteAberto(null); ir(i) }} />
+        <Menu atual={atual} aoSelecionar={(i) => { setClienteAberto(null); setContratoAberto(null); ir(i) }} />
         <div style={{ marginTop: 'auto', padding: '0 8px', fontSize: 13, lineHeight: 1.5, color: '#C9D6E6' }}>
           Funciona sem internet.
           <br />
@@ -68,7 +71,7 @@ function Shell() {
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
           <BuscaRapida
             aoAbrirCliente={abrirCliente}
-            aoVerTodos={(texto) => { definirFiltros('clientes', { ...PADRAO_CLIENTES, texto }); setClienteAberto(null); ir('clientes') }}
+            aoVerTodos={(texto) => { definirFiltros('clientes', { ...PADRAO_CLIENTES, texto }); setClienteAberto(null); setContratoAberto(null); ir('clientes') }}
           />
         </div>
         <h1 style={{ margin: 0, fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', color: '#004182' }}>{titulo}</h1>
@@ -82,12 +85,14 @@ function Shell() {
               aoAbrirConfiguracoes={() => ir('config')}
               aoNovoOrcamento={() => ir('novo')}
             />
+          ) : atual === 'saude' ? (
+            <PlanosSaude aoAbrirCliente={abrirCliente} />
           ) : atual === 'novo' ? (
             <NovoOrcamento aoAbrirCliente={abrirCliente} />
           ) : atual === 'renovacoes' ? (
             <Renovacoes aoAbrirCliente={abrirCliente} />
           ) : atual === 'clientes' ? (
-            <Clientes abrirId={clienteAberto} />
+            <Clientes abrirId={clienteAberto} focoContratoId={contratoAberto} />
           ) : atual === 'cotacoes' ? (
             <Cotacoes />
           ) : atual === 'sinistros' ? (

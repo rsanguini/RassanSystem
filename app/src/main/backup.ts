@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
-  closeSync, createReadStream, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync,
-  rmSync, statSync, writeSync
+  closeSync, copyFileSync, createReadStream, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync,
+  rmdirSync, rmSync, statSync, writeSync
 } from 'node:fs'
 import { lstat, mkdir, open, readdir, rm, stat, utimes, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
@@ -569,6 +569,80 @@ export async function restaurar(o: OpcoesRestaurar): Promise<{ pastaAntes: strin
     throw new Error(`O banco restaurado não abriu. O estado anterior está guardado em ${pastaAntes}.`)
   }
   return { pastaAntes }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cópia antes de atualizar o banco (migração)
+
+export const PREFIXO_ANTES_MIGRACAO = 'antes-da-migracao-'
+
+export class CopiaAntesDaMigracaoFalhou extends Error {
+  constructor(causa?: unknown) {
+    super('Não foi possível fazer a cópia de segurança antes de atualizar os dados. Nada foi alterado.', { cause: causa })
+    this.name = 'CopiaAntesDaMigracaoFalhou'
+    Object.setPrototypeOf(this, CopiaAntesDaMigracaoFalhou.prototype)
+  }
+}
+
+export interface OpcoesCopiaMigracao {
+  /** banco aberto, ainda na versão antiga */
+  db: Db
+  chaveMestra: Buffer
+  /** pasta de chaves.json (copiado junto, se existir) */
+  raizDados: string
+  pastaBackups: string
+  /** AAAA-MM-DDTHH:MM local */
+  agora: string
+  de: number
+  para: number
+  /** para testes: troca o VACUUM INTO */
+  copiarBanco?: (db: Db, destino: string) => void
+}
+
+/**
+ * Antes de migrar um banco com dados: grava Backups\antes-da-migracao-vDE-para-vPARA-AAAA-MM-DD-HHMM\rassan.db (VACUUM INTO,
+ * criptografado, conferido com a chave e o integrity_check) e uma cópia conferida de chaves.json. Tudo síncrono e
+ * "fecha em falha": qualquer problema lança e a migração não acontece. Nunca sobrescreve uma pasta anterior.
+ */
+export function copiarAntesDaMigracao(o: OpcoesCopiaMigracao): string {
+  const falha = (causa: unknown) => new CopiaAntesDaMigracaoFalhou(causa)
+  let pasta: string
+  try {
+    pasta = pastaNova(join(o.pastaBackups, `${PREFIXO_ANTES_MIGRACAO}v${o.de}-para-v${o.para}-${carimbo(o.agora)}`))
+    mkdirSync(pasta, { recursive: true })
+  } catch (erro) {
+    throw falha(erro)
+  }
+  const final = join(pasta, NOME_BANCO)
+  const tmp = final + SUFIXO_TMP
+  const chavesVivo = join(o.raizDados, NOME_CHAVES)
+  const chavesFinal = join(pasta, NOME_CHAVES)
+  try {
+    ;(o.copiarBanco ?? copiarBancoPadrao)(o.db, tmp)
+    sincronizar(tmp)
+    if (!verificarCopia(tmp, o.chaveMestra)) throw new Error('a cópia do banco não conferiu')
+    renameSync(tmp, final)
+    if (existsSync(chavesVivo)) {
+      const tmpChaves = chavesFinal + SUFIXO_TMP
+      try {
+        copyFileSync(chavesVivo, tmpChaves)
+        sincronizar(tmpChaves)
+        if (hashArquivo(tmpChaves) !== hashArquivo(chavesVivo)) throw new Error('a cópia das chaves não conferiu')
+        renameSync(tmpChaves, chavesFinal)
+      } finally {
+        removerTmp(tmpChaves)
+      }
+    }
+  } catch (erro) {
+    removerTmp(tmp)
+    try {
+      if (!existsSync(final) && readdirSync(pasta).length === 0) rmdirSync(pasta) // só a pasta vazia criada agora
+    } catch {
+      // fica a pasta vazia
+    }
+    throw falha(erro)
+  }
+  return pasta
 }
 
 // ---------------------------------------------------------------------------------------------

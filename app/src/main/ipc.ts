@@ -10,7 +10,8 @@ import { exigirHoje, limparFiltro } from './guardas'
 import { hojeISO } from '@/shared/data'
 import { achaDuplicado, atualizarCliente, buscaRapida, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
 import { listarAtencao } from './repos/atencao'
-import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
+import { adicionarBeneficiario, atualizarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
+import { listarPlanosSaude, movimentoSaude, resumoSaude } from './repos/saude'
 import { cancelarContrato, criarContrato, listarContratos, listarSeguradoras, reativarContrato } from './repos/contratos'
 import { contarInicio, listarRenovaveis, marcarRenovacao, renovar } from './repos/renovacoes'
 import { alterarRetorno, criarCotacao, fecharCotacao, listarCotacoes, mudarEtapa } from './repos/cotacoes'
@@ -26,7 +27,8 @@ export const CANAIS: (keyof Api)[] = [
   'listarClientes', 'buscaRapida', 'listarSeguradoras', 'listarAtencao', 'obterCliente', 'criarCliente', 'atualizarCliente', 'buscarDuplicado',
   'moverParaLixeira', 'listarLixeira', 'restaurarCliente',
   'listarContratos', 'criarContrato', 'cancelarContrato', 'reativarContrato',
-  'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
+  'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario', 'atualizarBeneficiario',
+  'listarPlanosSaude', 'resumoSaude', 'movimentoSaude',
   'escolherPdf', 'escolherPdfs', 'sugerirClientes', 'criarOrcamentoRapido', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente',
   'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio',
   'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao',
@@ -39,7 +41,7 @@ export const CANAIS: (keyof Api)[] = [
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto) e o de backup. */
 export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup } {
-  const acesso = criarServicoAcesso(RAIZ_DADOS)
+  const acesso = criarServicoAcesso(RAIZ_DADOS, { pastaBackups: RAIZ_BACKUPS, agora: () => agoraLocal() })
   const backup = criarServicoBackup({
     acesso, raizDados: RAIZ_DADOS, raizClientes: RAIZ_CLIENTES, pastaBackups: RAIZ_BACKUPS, agora: () => agoraLocal()
   })
@@ -101,6 +103,11 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
     darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),
+    atualizarBeneficiario: async (id, dados) => atualizarBeneficiario(db(), id, dados, hojeISO()),
+    // planos de saúde: db() recusa antes de entrar; hoje vem do renderer e é conferido
+    listarPlanosSaude: async (f, hoje) => listarPlanosSaude(db(), limparFiltro(f), exigirHoje(hoje)),
+    resumoSaude: async (hoje) => resumoSaude(db(), exigirHoje(hoje)),
+    movimentoSaude: async (mes, hoje) => movimentoSaude(db(), mes, exigirHoje(hoje)),
     escolherPdf: async () => {
       const r = await dialog.showOpenDialog({
         title: 'Escolher PDF', properties: ['openFile'], filters: [{ name: 'PDF', extensions: ['pdf'] }]

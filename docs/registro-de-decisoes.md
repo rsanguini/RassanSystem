@@ -105,3 +105,15 @@ Ruling (final): one fix wave = M1,M2,M3,S1,S2,S3,S4,S5,S6,S7 (opus implementer, 
 Final fix wave: be5f602 (603 tests). Scoped re-review dispatched.
 Final fix wave: re-review Approved (minors: fazerAgora clears ultimaFalha before import; chaves copy after DB rename step; no realpath on import folders; same-access restore keeps current password; lerPremio '1500,' ok; misleading test title).
 ```
+
+## Planos de saúde (área própria)
+
+- Migração 002 (`002_saude.sql`): só `ALTER TABLE beneficiarios ADD COLUMN valor_mensal REAL` (reais, como `contratos.premio`). Sem colunas de reajuste: o aniversário vem do campo `aniversario` do contrato e o próximo é calculado (`proximoAniversario`, 29/02 → 28/02 em ano não bissexto).
+- `migrar(db, { antes })`: banco existente (user_version ≥ 1) que precisa atualizar chama `antes(de, para)` fora da transação; `acesso` usa `copiarAntesDaMigracao` (VACUUM INTO + `verificarCopia` + cópia conferida de chaves.json em `Backups\antes-da-migracao-…`). Falha → `CopiaAntesDaMigracaoFalhou` → login devolve `atualizacao_falhou`, banco continua na versão antiga.
+- Vida ativa em `hoje`: `entrada <= hoje` (ou sem entrada) e (`saida` vazia ou `saida > hoje`). Saída = hoje já não conta. `vidasAtivas(db, id)` sem hoje mantém a regra antiga (sem saída).
+- Mensalidade do plano = soma das mensalidades das vidas ativas; se nenhuma vida ativa tem valor, usa o prêmio do contrato (marcado "prêmio do contrato"); vidas ativas sem valor são contadas e avisadas.
+- Lista de planos: contratos de saúde de clientes fora da Lixeira, não cancelados (salvo `incluirCancelados`) e sem sucessor (o contrato renovado sai, a nova vigência entra).
+- Renovar plano de saúde move os beneficiários (com entradas, saídas e mensalidades) para a nova vigência (UPDATE contrato_id, histórico nos dois contratos). Sem isso a nova vigência ficaria com 0 vidas.
+- Movimento do mês: entradas e saídas com data no mês, de contratos de saúde (ativos e cancelados) de clientes fora da Lixeira; variação = entradas − saídas.
+- Faixas do aniversário: até 30 dias destaque, 31–60 aviso (mesmas cores de `COR_FAIXA`). "Ver todos" do Início em saúde abre Planos de saúde com "Próximos 60 dias".
+- Ficha: o bloco "Beneficiários e vidas" aparece em todo plano de saúde (antes só no empresarial), mostra até 10 vidas (antes 4), com mensalidade, editar e totais calculados no main (`ContratoFicha.totaisSaude`).

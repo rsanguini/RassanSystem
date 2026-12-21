@@ -48,3 +48,12 @@ Sem a senha e sem o código, os dados não podem ser abertos por ninguém (é as
 - No mesmo computador, o `chaves.json` que já está em `C:\Rassan\Dados` também serve para qualquer
   backup (a chave dos dados nunca muda); nesse caso basta trocar o `rassan.db`. Antes, mova o
   `rassan.db` atual para outra pasta em vez de apagá-lo.
+
+## Cópia antes de atualizar os dados (versão nova do programa)
+
+Quando uma versão nova do programa precisa mudar a estrutura do banco, ela primeiro grava e confere uma cópia em
+`C:\Rassan\Backups\antes-da-migracao-vDE-para-vPARA-AAAA-MM-DD-HHMM\` (`rassan.db` criptografado + `chaves.json`).
+Se essa cópia falhar (disco cheio, pasta sem permissão), o programa **não** atualiza e não entra: aparece o aviso
+"Nada foi alterado". Essas pastas não são apagadas automaticamente e não aparecem na lista de restauração; para voltar
+a uma delas, copie o `rassan.db` de dentro dela para `C:\Rassan\Dados\` com o programa fechado (abrir com a versão nova
+atualiza de novo, com nova cópia antes).

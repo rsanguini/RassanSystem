@@ -17,6 +17,9 @@ const MENSAGENS: Record<string, string> = {
   chaves_invalidas: 'O arquivo de chaves está corrompido. Use "Restaurar de um backup" nesta tela.',
   chaves_ausentes:
     'O arquivo de chaves (chaves.json) está faltando. Use "Restaurar de um backup" nesta tela: cada backup guarda uma cópia dele.',
+  atualizacao_falhou:
+    'Esta versão do programa precisa atualizar os dados, mas não conseguiu fazer a cópia de segurança antes (C:\\Rassan\\Backups). ' +
+    'Nada foi alterado. Confira o espaço no disco e tente entrar de novo.',
   codigo_incorreto: 'Código de recuperação incorreto.',
   senha_curta: `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`
 }

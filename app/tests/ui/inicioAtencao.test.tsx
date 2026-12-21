@@ -101,6 +101,8 @@ describe('Início → Ver todos abre a tela com o filtro pronto', () => {
       listarRenovaveis: vi.fn().mockResolvedValue([]), listarCotacoes: vi.fn().mockResolvedValue([]),
       listarSinistros: vi.fn().mockResolvedValue([]), listarClientes: vi.fn().mockResolvedValue([]),
       listarSeguradoras: vi.fn().mockResolvedValue([]), listarDocumentosCotacao: vi.fn().mockResolvedValue([]),
+      listarPlanosSaude: vi.fn().mockResolvedValue([]), movimentoSaude: vi.fn().mockResolvedValue({ mes: '2026-12', entradas: [], saidas: [], variacao: 0 }),
+      resumoSaude: vi.fn().mockResolvedValue({ contratos: 0, vidasAtivas: 0, mensalidadeTotal: 0, aniversarios60: 0, mes: '2026-12', entradasMes: 0, saidasMes: 0, operadoras: [] }),
       ...a
     } as unknown as Api
     const u = userEvent.setup()
@@ -121,7 +123,7 @@ describe('Início → Ver todos abre a tela com o filtro pronto', () => {
     expect(screen.getByRole('button', { name: 'Filtrar situação: Sem resposta' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('30 dias e 31 a 60 → Renovações na faixa certa; sinistros → Em andamento; cotações → retorno pendente; saúde → Clientes + produto', async () => {
+  it('30 dias e 31 a 60 → Renovações na faixa certa; sinistros → Em andamento; cotações → retorno pendente; saúde → Planos de saúde nos próximos 60 dias', async () => {
     const a = instalar(TODAS)
     const u = await entrar(aberto(a))
     const menu = () => within(screen.getByRole('navigation'))
@@ -147,8 +149,9 @@ describe('Início → Ver todos abre a tela com o filtro pronto', () => {
     await voltar()
 
     await u.click(within(screen.getByRole('region', { name: TITULOS.saude })).getByRole('button', { name: /Ver todos/ }))
-    expect(await screen.findByLabelText('Produto')).toHaveValue('convenios_saude')
-    await waitFor(() => expect(window.api.listarClientes).toHaveBeenLastCalledWith({ produto: 'convenios_saude' }, expect.any(String)))
+    expect(await screen.findByRole('heading', { name: 'Planos de saúde', level: 1 })).toBeInTheDocument()
+    expect(screen.getByLabelText('Aniversário')).toHaveValue('ate60')
+    await waitFor(() => expect(window.api.listarPlanosSaude).toHaveBeenLastCalledWith({ faixa: 'ate60', ordem: 'aniversario' }, expect.any(String)))
   })
 
   it('o atalho substitui filtros antigos e o menu lembra os filtros da tela', async () => {

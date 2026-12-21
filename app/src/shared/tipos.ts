@@ -315,11 +315,25 @@ export interface NovoContrato {
   camposProduto?: Record<string, string>
 }
 
-/** Contrato para a ficha: com dias para vencer e faixa (selo) e, em planos de saúde, vidas ativas. */
+/** Contrato para a ficha: com dias para vencer e faixa (selo) e, em planos de saúde, vidas ativas e totais. */
 export interface ContratoFicha extends Contrato {
   dias: number
   faixa: import('./dominio').FaixaVencimento
   vidasAtivas: number | null
+  /** só planos de saúde (calculado no main com `hoje`) */
+  totaisSaude?: TotaisSaude | null
+}
+
+/** Totais de um plano de saúde em `hoje` (vidas ativas: entrou até hoje e não saiu, ou sai depois de hoje). */
+export interface TotaisSaude {
+  vidasAtivas: number
+  titulares: number
+  dependentes: number
+  /** soma da mensalidade das vidas ativas; sem nenhum valor por vida, o prêmio do contrato; null se nada */
+  mensalidade: number | null
+  origemMensalidade: 'vidas' | 'premio' | null
+  /** vidas ativas sem mensalidade informada */
+  vidasSemValor: number
 }
 
 export interface Beneficiario {
@@ -330,6 +344,8 @@ export interface Beneficiario {
   parentesco: string | null
   entrada: string | null
   saida: string | null
+  /** mensalidade desta vida, em reais (coluna REAL, como o prêmio); null = não informada */
+  valorMensal: number | null
 }
 
 export interface NovoBeneficiario {
@@ -338,6 +354,91 @@ export interface NovoBeneficiario {
   /** titular ou dependente */
   parentesco?: string
   entrada?: string
+  /** número em reais (> 0, até 2 casas) ou texto em formato brasileiro ("1.234,56"); vazio = sem valor */
+  valorMensal?: number | string | null
+}
+
+/** Edição de um beneficiário: campos ausentes ficam como estão; null/'' limpa (menos o nome). */
+export interface EdicaoBeneficiario {
+  nome?: string
+  nascimento?: string | null
+  parentesco?: string | null
+  entrada?: string | null
+  /** só para corrigir uma saída já registrada (dar saída continua sendo pelo botão próprio) */
+  saida?: string | null
+  valorMensal?: number | string | null
+}
+
+// ---- Planos de saúde ----
+export type TipoPlanoSaude = 'individual' | 'familiar' | 'empresarial'
+/** Faixa do aniversário (reajuste): até 30 dias = destaque; 31 a 60 = aviso. */
+export type FaixaAniversario = 'ate30' | 'de31a60'
+export type OrdemPlanosSaude = 'aniversario' | 'vidas' | 'nome'
+
+export interface FiltroPlanosSaude {
+  /** cliente/empresa ou operadora, sem acento nem caixa */
+  texto?: string
+  operadora?: string
+  tipo?: TipoPlanoSaude
+  /** 'ate60' = os dois juntos (atalho do Início) */
+  faixa?: FaixaAniversario | 'ate60'
+  empresariais?: boolean
+  comVidas?: boolean
+  /** cancelados ficam de fora, a não ser com isto */
+  incluirCancelados?: boolean
+  ordem?: OrdemPlanosSaude
+}
+
+/** Uma linha por contrato de plano de saúde. Totais calculados no main. */
+export interface ItemPlanoSaude extends TotaisSaude {
+  contratoId: number
+  clienteId: number
+  clienteNome: string
+  clienteTipo: TipoCliente
+  /** operadora do plano (ou a seguradora do contrato, se a operadora não foi preenchida) */
+  operadora: string
+  tipoPlano: TipoPlanoSaude | null
+  situacao: SituacaoContrato
+  numeroApolice: string | null
+  /** data guardada no contrato (campo aniversário) */
+  aniversario: string | null
+  proximoAniversario: string | null
+  diasAniversario: number | null
+  faixaAniversario: FaixaAniversario | null
+  fimVigencia: string
+}
+
+export interface ResumoPlanosSaude {
+  contratos: number
+  vidasAtivas: number
+  mensalidadeTotal: number
+  /** aniversários (reajuste) de hoje até 60 dias */
+  aniversarios60: number
+  /** mês corrente (AAAA-MM) */
+  mes: string
+  entradasMes: number
+  saidasMes: number
+  operadoras: string[]
+}
+
+export interface ItemMovimentoSaude {
+  beneficiarioId: number
+  nome: string
+  contratoId: number
+  clienteId: number
+  clienteNome: string
+  operadora: string
+  parentesco: string | null
+  data: string
+  tipo: 'entrada' | 'saida'
+}
+
+export interface MovimentoSaude {
+  mes: string
+  entradas: ItemMovimentoSaude[]
+  saidas: ItemMovimentoSaude[]
+  /** entradas menos saídas */
+  variacao: number
 }
 
 export interface Documento {

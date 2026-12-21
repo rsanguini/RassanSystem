@@ -7,6 +7,7 @@ import {
   PRODUTOS, type Contrato, type ContratoFicha, type NovoContrato, type Produto, type SituacaoRenovacao
 } from '@/shared/tipos'
 import { vidasAtivas } from './beneficiarios'
+import { totaisSaude } from './saude'
 
 export class ValidacaoContrato extends Error {
   constructor(mensagem: string) {
@@ -168,7 +169,8 @@ export function listarContratos(db: Db, clienteId: number, hoje: string): Contra
       const dias = diasParaVencer(c.fim, hoje)
       return {
         ...c, dias, faixa: faixaVencimento(dias),
-        vidasAtivas: c.produto === 'convenios_saude' ? vidasAtivas(db, c.id) : null
+        vidasAtivas: c.produto === 'convenios_saude' ? vidasAtivas(db, c.id, hoje) : null,
+        totaisSaude: c.produto === 'convenios_saude' ? totaisSaude(db, c.id, hoje) : null
       }
     })
     .sort((a, b) =>

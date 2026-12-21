@@ -1,6 +1,7 @@
 export type ItemMenu =
   | 'novo'
   | 'inicio'
+  | 'saude'
   | 'clientes'
   | 'cotacoes'
   | 'renovacoes'
@@ -14,6 +15,7 @@ export type ItemMenu =
 export const ITENS_MENU: { id: Exclude<ItemMenu, 'importar'>; rotulo: string; icone: string }[] = [
   { id: 'novo', rotulo: 'Novo orçamento', icone: 'M12 5v14M5 12h14' },
   { id: 'inicio', rotulo: 'Início', icone: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z' },
+  { id: 'saude', rotulo: 'Planos de saúde', icone: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8zM12 9v6M9 12h6' },
   { id: 'clientes', rotulo: 'Clientes', icone: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8' },
   { id: 'cotacoes', rotulo: 'Cotações', icone: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8' },
   { id: 'renovacoes', rotulo: 'Renovações', icone: 'M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5' },

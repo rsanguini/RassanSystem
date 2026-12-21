@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, truncateSync, readdir
 import { createHash, randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { abrirBanco, migrar, BancoIlegivel } from '@/main/banco'
+import { abrirBanco, migrar, BancoIlegivel, VERSAO_ATUAL } from '@/main/banco'
 
 const hash = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex')
 
@@ -99,7 +99,7 @@ describe('abrirBanco', () => {
     migrar(db)
     db.close()
     const db2 = abrirBanco(caminho, chave)
-    expect(db2.pragma('user_version', { simple: true })).toBe(1)
+    expect(db2.pragma('user_version', { simple: true })).toBe(VERSAO_ATUAL)
     db2.close()
   })
 
@@ -141,7 +141,7 @@ describe('migrar', () => {
     migrar(db)
     novoCliente(db)
     migrar(db)
-    expect(db.pragma('user_version', { simple: true })).toBe(1)
+    expect(db.pragma('user_version', { simple: true })).toBe(VERSAO_ATUAL)
     expect(db.prepare('SELECT COUNT(*) FROM clientes').pluck().get()).toBe(1)
     const tabelas = db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).pluck().all()
     for (const t of ['clientes', 'contratos', 'beneficiarios', 'cotacoes', 'documentos', 'sinistros', 'historico'])

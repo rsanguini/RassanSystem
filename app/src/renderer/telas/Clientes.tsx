@@ -23,9 +23,11 @@ type Vista = { tela: 'lista' } | { tela: 'ficha'; id: number | null }
 export interface ClientesProps {
   /** abre direto a ficha deste cliente (vindo de Renovações) */
   abrirId?: number | null
+  /** na ficha aberta por abrirId, rola até este contrato e o destaca (vindo de Planos de saúde) */
+  focoContratoId?: number | null
 }
 
-export function Clientes({ abrirId = null }: ClientesProps = {}) {
+export function Clientes({ abrirId = null, focoContratoId = null }: ClientesProps = {}) {
   const [vista, setVista] = useState<Vista>(abrirId ? { tela: 'ficha', id: abrirId } : { tela: 'lista' })
   const [f, mudar, limpar] = useFiltros('clientes', PADRAO_CLIENTES)
   const seguradoras = useSeguradoras()
@@ -51,6 +53,7 @@ export function Clientes({ abrirId = null }: ClientesProps = {}) {
     return (
       <Ficha
         id={vista.id}
+        focoContratoId={vista.id === abrirId ? focoContratoId : null}
         aoVoltar={() => setVista({ tela: 'lista' })}
         aoSalvarNovo={(id) => setVista({ tela: 'ficha', id })}
       />

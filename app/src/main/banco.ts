@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import Database from 'better-sqlite3-multiple-ciphers'
 import inicial from './migracoes/001_inicial.sql?raw'
+import saude from './migracoes/002_saude.sql?raw'
 
 export type Db = Database.Database
 
@@ -13,7 +14,11 @@ export class BancoIlegivel extends Error {
 }
 
 // Índice = versão resultante em PRAGMA user_version.
-const MIGRACOES: string[] = [inicial]
+// Regras: só acrescentar (ALTER TABLE ADD COLUMN, CREATE ...); nunca recriar nem apagar tabela com dados.
+const MIGRACOES: string[] = [inicial, saude]
+
+/** Versão do banco que este programa usa (PRAGMA user_version depois de migrar). */
+export const VERSAO_ATUAL = MIGRACOES.length
 
 export type OpcoesBanco = {
   /** Só na primeira execução: cria o arquivo. Sem isso, só abre banco existente. */
@@ -49,10 +54,20 @@ export function abrirBanco(caminho: string, chaveMestra: Buffer, opcoes: OpcoesB
   }
 }
 
-export function migrar(db: Db): void {
+export interface OpcoesMigrar {
+  /**
+   * Chamado antes de mexer num banco que já existe (versão 1 ou mais) e precisa atualizar: deve gravar e conferir uma
+   * cópia de segurança. Se lançar, nada é migrado (o erro sobe). Banco novo (versão 0) não chama.
+   */
+  antes?: (de: number, para: number) => void
+}
+
+/** Aplica as migrações que faltam numa só transação; idempotente pelo user_version. */
+export function migrar(db: Db, opcoes: OpcoesMigrar = {}): void {
   const atual = db.pragma('user_version', { simple: true }) as number
   if (atual > MIGRACOES.length) throw new Error('Os dados foram criados por uma versão mais nova do programa.')
   if (atual === MIGRACOES.length) return
+  if (atual > 0) opcoes.antes?.(atual, MIGRACOES.length)
   db.transaction(() => {
     for (let v = atual; v < MIGRACOES.length; v++) db.exec(MIGRACOES[v])
     db.pragma(`user_version = ${MIGRACOES.length}`)

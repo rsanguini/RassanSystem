@@ -89,6 +89,14 @@ export function renovar(db: Db, contratoId: number, nova: NovaVigencia, hoje: st
     const id = Number(r.lastInsertRowid)
     historicoContrato(db, id, 'criado', hoje, `renovação do contrato ${velho.id}`)
     db.prepare(`UPDATE contratos SET situacao_renovacao = 'renovado' WHERE id = ?`).run(velho.id)
+    if (velho.produto === 'convenios_saude') {
+      // plano de saúde: as vidas (com entradas, saídas e mensalidades) seguem para a nova vigência; nada é apagado
+      const n = db.prepare('UPDATE beneficiarios SET contrato_id = ? WHERE contrato_id = ?').run(id, velho.id).changes
+      if (n > 0) {
+        historicoContrato(db, velho.id, 'beneficiarios_transferidos', hoje, `${n} para o contrato ${id}`)
+        historicoContrato(db, id, 'beneficiarios_recebidos', hoje, `${n} do contrato ${velho.id}`)
+      }
+    }
     historicoContrato(db, velho.id, 'renovado', hoje, `nova vigência: contrato ${id}`)
     return obterContrato(db, id)!
   })()

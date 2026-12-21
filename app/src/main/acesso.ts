@@ -9,7 +9,7 @@ import {
   rmSync,
   writeSync
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type {
   ResultadoEntrada,
   ResultadoEntradaCodigo,
@@ -27,9 +27,10 @@ import {
   trocarSenha as reembrulharSenha,
   type ArquivoChaves
 } from './cripto'
+import { copiarAntesDaMigracao, CopiaAntesDaMigracaoFalhou } from './backup'
 import { NOME_BANCO, NOME_CHAVES } from './config'
 import { esvaziarVencidos } from './repos/lixeira'
-import { hojeISO } from '@/shared/data'
+import { agoraLocal, hojeISO } from '@/shared/data'
 
 /** chaves.json não existe (diferente de existir e estar estragado). */
 class ChavesAusentes extends Error {}
@@ -66,11 +67,20 @@ function senhaValida(senha: string): boolean {
   return typeof senha === 'string' && senha.length >= SENHA_MINIMA
 }
 
+export interface OpcoesAcesso {
+  /** onde fica a cópia de segurança feita antes de atualizar um banco antigo; padrão: pasta Backups ao lado de Dados */
+  pastaBackups?: string
+  /** AAAA-MM-DDTHH:MM local (carimbo da cópia antes da migração) */
+  agora?: () => string
+}
+
 /**
  * Fluxo de acesso (primeira abertura, login, recuperação). Não depende do Electron:
  * `raizDados` é a pasta do banco e das chaves. O Db aberto fica aqui, no processo main.
  */
-export function criarServicoAcesso(raizDados: string) {
+export function criarServicoAcesso(raizDados: string, opcoes: OpcoesAcesso = {}) {
+  const pastaBackups = opcoes.pastaBackups ?? join(dirname(raizDados), 'Backups')
+  const agora = opcoes.agora ?? (() => agoraLocal())
   const caminhoChaves = join(raizDados, NOME_CHAVES)
   const caminhoBanco = join(raizDados, NOME_BANCO)
   let db: Db | null = null
@@ -87,13 +97,30 @@ export function criarServicoAcesso(raizDados: string) {
     chave = null
   }
 
-  /** Abre (nunca cria) o banco existente. */
-  function abrirExistente(chave_: Buffer): 'ok' | 'banco_ilegivel' {
+  /**
+   * Abre (nunca cria) o banco existente. Banco de versão antiga: antes de atualizar, grava e confere uma cópia em
+   * Backups\antes-da-migracao-…; se essa cópia falhar, não migra e não entra ('atualizacao_falhou').
+   */
+  function abrirExistente(chave_: Buffer): 'ok' | 'banco_ilegivel' | 'atualizacao_falhou' {
     fechar()
     let aberto: Db | undefined
     try {
       aberto = abrirBanco(caminhoBanco, chave_)
-      migrar(aberto)
+    } catch {
+      return 'banco_ilegivel'
+    }
+    try {
+      const db_ = aberto
+      try {
+        migrar(db_, {
+          antes: (de, para) => {
+            copiarAntesDaMigracao({ db: db_, chaveMestra: chave_, raizDados, pastaBackups, agora: agora(), de, para })
+          }
+        })
+      } catch (erro) {
+        db_.close()
+        return erro instanceof CopiaAntesDaMigracaoFalhou ? 'atualizacao_falhou' : 'banco_ilegivel'
+      }
       db = aberto
       chave = Buffer.from(chave_)
       // Início do programa (só aqui, nunca em temporizador): remove da Lixeira quem passou de 90 dias.
@@ -157,7 +184,7 @@ export function criarServicoAcesso(raizDados: string) {
       throw erro
     }
     const r = abrirExistente(chave)
-    return r === 'ok' ? { ok: true } : { ok: false, motivo: 'banco_ilegivel' }
+    return r === 'ok' ? { ok: true } : { ok: false, motivo: r }
   }
 
   async function entrarComCodigo(codigo: string, novaSenha: string): Promise<ResultadoEntradaCodigo> {
@@ -174,7 +201,8 @@ export function criarServicoAcesso(raizDados: string) {
       throw erro
     }
     // Só troca a senha depois de confirmar que o banco abre com esta chave.
-    if (abrirExistente(chave) !== 'ok') return { ok: false, motivo: 'banco_ilegivel' }
+    const r = abrirExistente(chave)
+    if (r !== 'ok') return { ok: false, motivo: r }
     gravarAtomico(caminhoChaves, JSON.stringify(reembrulharSenha(arquivo, chave, novaSenha), null, 2))
     return { ok: true }
   }

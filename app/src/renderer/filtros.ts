@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SEGURADORAS } from '@/shared/seguradoras'
 import type {
-  Etapa, FaixaRenovacao, FiltroCancelados, FiltroClientes, FiltroCotacoes, FiltroLixeira, FiltroRenovacoes, FiltroSinistros,
-  OrigemCotacao, Produto, SituacaoContratoFiltro, SituacaoRenovacaoFiltro
+  Etapa, FaixaAniversario, FaixaRenovacao, FiltroCancelados, FiltroClientes, FiltroCotacoes, FiltroLixeira, FiltroPlanosSaude,
+  FiltroRenovacoes, FiltroSinistros, OrdemPlanosSaude, OrigemCotacao, Produto, SituacaoContratoFiltro, SituacaoRenovacaoFiltro,
+  TipoPlanoSaude
 } from '@/shared/tipos'
 
 // ---- Memória dos filtros durante a sessão ----
@@ -10,7 +11,7 @@ import type {
 // Só fica na memória do programa aberto; ao fechar, tudo volta ao padrão.
 const guardados = new Map<string, object>()
 
-export type ChaveFiltros = 'clientes' | 'cotacoes' | 'renovacoes' | 'sinistros' | 'cancelamentos' | 'lixeira'
+export type ChaveFiltros = 'clientes' | 'cotacoes' | 'renovacoes' | 'sinistros' | 'cancelamentos' | 'lixeira' | 'saude'
 
 export function lerFiltros<T extends object>(chave: ChaveFiltros, padrao: T): T {
   return { ...padrao, ...(guardados.get(chave) as Partial<T> | undefined) }
@@ -170,4 +171,31 @@ export interface EstadoLixeira { texto: string }
 export const PADRAO_LIXEIRA: EstadoLixeira = { texto: '' }
 export function filtroLixeira(e: EstadoLixeira): FiltroLixeira {
   return e.texto.trim() ? { texto: e.texto.trim() } : {}
+}
+
+// ---- Planos de saúde ----
+export interface EstadoSaude {
+  texto: string
+  operadora: string
+  tipo: TipoPlanoSaude | ''
+  /** aniversário (reajuste): até 30 dias, 31 a 60, ou os dois (atalho do Início) */
+  faixa: FaixaAniversario | 'ate60' | ''
+  empresariais: boolean
+  comVidas: boolean
+  ordem: OrdemPlanosSaude
+}
+export const PADRAO_SAUDE: EstadoSaude = {
+  texto: '', operadora: '', tipo: '', faixa: '', empresariais: false, comVidas: false, ordem: 'aniversario'
+}
+
+/** O que vai para o main. A ordem também vai (o main ordena), mas não conta como filtro ligado. */
+export function filtroSaude(e: EstadoSaude): FiltroPlanosSaude {
+  const f: FiltroPlanosSaude = {}
+  if (e.texto.trim()) f.texto = e.texto.trim()
+  if (e.operadora) f.operadora = e.operadora
+  if (e.tipo) f.tipo = e.tipo
+  if (e.faixa) f.faixa = e.faixa
+  if (e.empresariais) f.empresariais = true
+  if (e.comVidas) f.comVidas = true
+  return f
 }
