@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { exibirDocumento, exibirTelefone } from '@/shared/campos'
 import { SeloSemContato } from '../componentes/SeloSemContato'
 import { dataBR, hojeISO } from '@/shared/data'
-import type { FiltroClientes, ResumoCliente, TipoCliente } from '@/shared/tipos'
+import { PRODUTOS, SITUACOES_CONTRATO_FILTRO, type ResumoCliente, type TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
+import { BarraFiltros, ChipFiltro, SemResultados } from '../componentes/BarraFiltros'
 import { COR_FAIXA, textoDias } from '../faixas'
+import { filtroClientes, PADRAO_CLIENTES, useFiltros, useSeguradoras, type ChipCliente } from '../filtros'
 import { Ficha } from './Ficha'
 
-type Chip = 'todos' | 'pessoa' | 'empresa' | 'vence30'
-const CHIPS: { id: Chip; rotulo: string }[] = [
+const CHIPS: { id: ChipCliente; rotulo: string }[] = [
   { id: 'todos', rotulo: 'Todos' },
   { id: 'pessoa', rotulo: 'Pessoa' },
   { id: 'empresa', rotulo: 'Empresa' },
@@ -26,18 +27,15 @@ export interface ClientesProps {
 
 export function Clientes({ abrirId = null }: ClientesProps = {}) {
   const [vista, setVista] = useState<Vista>(abrirId ? { tela: 'ficha', id: abrirId } : { tela: 'lista' })
-  const [chip, setChip] = useState<Chip>('todos')
-  const [texto, setTexto] = useState('')
+  const [f, mudar, limpar] = useFiltros('clientes', PADRAO_CLIENTES)
+  const seguradoras = useSeguradoras()
   const [lista, setLista] = useState<ResumoCliente[] | null>(null)
   const [erro, setErro] = useState('')
   const pedido = useRef(0)
 
   useEffect(() => {
     if (vista.tela !== 'lista') return
-    const filtro: FiltroClientes = {}
-    if (texto.trim()) filtro.texto = texto.trim()
-    if (chip === 'pessoa' || chip === 'empresa') filtro.tipo = chip
-    if (chip === 'vence30') filtro.vence30 = true
+    const filtro = filtroClientes(f)
     const meu = ++pedido.current
     window.api
       .listarClientes(filtro, hojeISO())
@@ -47,7 +45,7 @@ export function Clientes({ abrirId = null }: ClientesProps = {}) {
         setErro('')
       })
       .catch(() => meu === pedido.current && setErro('Não foi possível carregar os clientes.'))
-  }, [vista, chip, texto])
+  }, [vista, f])
 
   if (vista.tela === 'ficha') {
     return (
@@ -60,36 +58,31 @@ export function Clientes({ abrirId = null }: ClientesProps = {}) {
   }
 
   const hoje = hojeISO()
+  const ativos = Object.keys(filtroClientes(f)).length
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        <input
-          aria-label="Buscar cliente"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder="Buscar por nome, CPF, CNPJ ou placa"
-          style={{ flex: '1 1 320px', minWidth: 0, height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 16px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff' }}
-        />
-        <Botao style={{ height: 48 }} onClick={() => setVista({ tela: 'ficha', id: null })}>+ Novo cliente</Botao>
-      </div>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {CHIPS.map((c) => {
-          const ativo = chip === c.id
-          return (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={ativo}
-              onClick={() => setChip(c.id)}
-              style={{ minHeight: 44, padding: '0 18px', borderRadius: 22, fontSize: 15, fontWeight: 600, cursor: 'pointer', border: '1px solid #004182', background: ativo ? '#004182' : '#fff', color: ativo ? '#fff' : '#004182' }}
-            >
-              {c.rotulo}
-            </button>
-          )
-        })}
-      </div>
+      <BarraFiltros
+        rotuloBusca="Buscar cliente"
+        placeholder="Nome, CPF/CNPJ, telefone, e-mail ou placa"
+        texto={f.texto}
+        aoMudarTexto={(texto) => mudar({ texto })}
+        seletores={[
+          { id: 'produto', rotulo: 'Produto', valor: f.produto, opcoes: PRODUTOS.map((p) => ({ valor: p.id, rotulo: p.rotulo })), aoMudar: (v) => mudar({ produto: v as typeof f.produto }) },
+          { id: 'seguradora', rotulo: 'Seguradora', valor: f.seguradora, opcoes: seguradoras.map((x) => ({ valor: x, rotulo: x })), aoMudar: (seguradora) => mudar({ seguradora }) },
+          { id: 'situacao', rotulo: 'Situação do contrato', valor: f.situacao, opcoes: Object.entries(SITUACOES_CONTRATO_FILTRO).map(([valor, rotulo]) => ({ valor, rotulo })), aoMudar: (v) => mudar({ situacao: v as typeof f.situacao }) }
+        ]}
+        ativos={ativos}
+        aoLimpar={limpar}
+        total={lista && !erro ? lista.length : null}
+        acao={<Botao style={{ height: 48 }} onClick={() => setVista({ tela: 'ficha', id: null })}>+ Novo cliente</Botao>}
+      >
+        {CHIPS.map((c) => <ChipFiltro key={c.id} ativo={f.chip === c.id} onClick={() => mudar({ chip: c.id })}>{c.rotulo}</ChipFiltro>)}
+        <ChipFiltro ativo={f.semContato} onClick={() => mudar({ semContato: !f.semContato })}>Sem contato</ChipFiltro>
+      </BarraFiltros>
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
-      {lista && lista.length === 0 && !erro && <p style={{ margin: 0, padding: '24px 14px', color: '#5B6672' }}>Nenhum cliente encontrado.</p>}
+      {lista && lista.length === 0 && !erro && (
+        <SemResultados texto={f.texto} ativos={ativos} aoLimpar={limpar} vazio="Nenhum cliente encontrado." />
+      )}
       {lista && lista.length > 0 && (
         <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: 12, fontSize: 16 }}>
           <thead>

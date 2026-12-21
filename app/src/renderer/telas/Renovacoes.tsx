@@ -10,10 +10,12 @@ import { Confirmar } from '../componentes/Confirmar'
 import { formatarPremio, lerPremio } from '@/shared/campos'
 import { CampoMascarado } from '../componentes/CampoMascarado'
 import { limparErro } from '../componentes/FormContrato'
+import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
 import { COR_FAIXA, textoDias } from '../faixas'
+import { filtroRenovacoes, ouNada, PADRAO_RENOVACOES, useFiltros, useSeguradoras, type FaixaTela } from '../filtros'
 import { useHoje } from '../useHoje'
 
-export type FiltroFaixa = 'todas' | 'vencido' | 'ate30' | 'de31a60'
+export type FiltroFaixa = FaixaTela
 type Modo = 'urgencia' | 'vencimento' | 'nome'
 
 /** Tempo em que a linha marcada continua no lugar e destacada, antes de reordenar. */
@@ -56,9 +58,14 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
   const [itens, setItens] = useState<ItemRenovacao[] | null>(null)
   const [recarga, setRecarga] = useState(0)
   const [erro, setErro] = useState('')
-  const [situacao, setSituacao] = useState<SituacaoRenovacao | 'todas'>('todas')
-  const [produto, setProduto] = useState<Produto | 'todos'>('todos')
-  const [faixa, setFaixa] = useState<FiltroFaixa>(faixaInicial)
+  const [f, mudar, limpar] = useFiltros('renovacoes', PADRAO_RENOVACOES, faixaInicial !== 'todas' ? { faixa: faixaInicial } : undefined)
+  const { situacao, produto, faixa } = f
+  const seguradoras = useSeguradoras()
+  const filtroMain = filtroRenovacoes(f)
+  const ativos = Object.keys(filtroMain).length + (situacao !== 'todas' ? 1 : 0) + (produto !== 'todos' ? 1 : 0) + (faixa !== 'todas' ? 1 : 0)
+  const setSituacao = (situacao: typeof f.situacao) => mudar({ situacao })
+  const setProduto = (produto: typeof f.produto) => mudar({ produto })
+  const setFaixa = (faixa: FiltroFaixa) => mudar({ faixa })
   const [modo, setModo] = useState<Modo>('urgencia')
   const [verConcluidos, setVerConcluidos] = useState(false)
   // linha recém-marcada: continua onde estava (com a situação antiga para ordenar/agrupar/filtrar) por 1,8 s
@@ -74,14 +81,14 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
   useEffect(() => {
     const meu = ++pedido.current
     window.api
-      .listarRenovaveis(hoje)
+      .listarRenovaveis(hoje, ...(ouNada(filtroRenovacoes(f)) ? [filtroRenovacoes(f)] : []))
       .then((r) => {
         if (meu !== pedido.current) return
         setItens(r)
         setErro('')
       })
       .catch(() => meu === pedido.current && setErro('Não foi possível carregar as renovações.'))
-  }, [hoje, recarga])
+  }, [hoje, recarga, f.texto, f.seguradora])
 
   async function marcar(it: ItemRenovacao, nova: SituacaoRenovacao) {
     if (it.situacao === nova) return
@@ -131,6 +138,16 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
       </p>
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
 
+      <BarraFiltros
+        rotuloBusca="Buscar em renovações"
+        placeholder="Nome do cliente"
+        texto={f.texto}
+        aoMudarTexto={(texto) => mudar({ texto })}
+        seletores={[{ id: 'seguradora', rotulo: 'Seguradora', valor: f.seguradora, opcoes: seguradoras.map((x) => ({ valor: x, rotulo: x })), aoMudar: (seguradora) => mudar({ seguradora }) }]}
+        ativos={ativos}
+        aoLimpar={limpar}
+        total={itens && !erro ? linhas.length : null}
+      />
       <div style={{ background: '#fff', border: '1px solid #E5DFD6', borderRadius: 14, padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}>
         <Grupo titulo="Vencimento">
           {FAIXAS.map((f) => (
@@ -138,8 +155,8 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
           ))}
         </Grupo>
         <Grupo titulo="Situação">
-          {(['todas', ...SITUACOES] as const).map((s) => {
-            const r = s === 'todas' ? 'Todas' : SITUACOES_RENOVACAO[s]
+          {(['todas', 'sem_resposta', ...SITUACOES] as const).map((s) => {
+            const r = s === 'todas' ? 'Todas' : s === 'sem_resposta' ? 'Sem resposta' : SITUACOES_RENOVACAO[s]
             return (
               <button key={s} type="button" aria-label={`Filtrar situação: ${r}`} aria-pressed={situacao === s} onClick={() => setSituacao(s)} style={chip(situacao === s)}>{r}</button>
             )
@@ -159,7 +176,7 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
       </div>
 
       {itens && linhas.length === 0 && !erro && (
-        <p style={{ margin: 0, padding: '16px 4px', color: '#5B6672' }}>Nenhuma renovação com esses filtros.</p>
+        <SemResultados texto={f.texto} ativos={ativos} aoLimpar={limpar} vazio="Nenhuma renovação com esses filtros." vazioFiltrado="Nenhuma renovação com esses filtros." />
       )}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {linhas.map((it) => {

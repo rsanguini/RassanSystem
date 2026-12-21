@@ -1,8 +1,10 @@
 import type { Db } from '../banco'
 import { dataISOValida } from '@/shared/data'
-import { diasParaVencer, ordenarRenovacoes, separarConcluidos } from '@/shared/dominio'
 import {
-  SITUACOES_RENOVACAO, type Contrato, type ContagemInicio, type ItemRenovacao, type NovaVigencia, type Produto, type SituacaoRenovacao
+  contemTexto, diasParaVencer, faixaVencimento, filtrarRenovacoes, nomeNormalizado, ordenarRenovacoes, separarConcluidos
+} from '@/shared/dominio'
+import {
+  SITUACOES_RENOVACAO, type Contrato, type ContagemInicio, type FiltroRenovacoes, type ItemRenovacao, type NovaVigencia, type Produto, type SituacaoRenovacao
 } from '@/shared/tipos'
 import { historicoContrato, obterContrato, validarPremio, ValidacaoContrato } from './contratos'
 
@@ -20,21 +22,26 @@ interface LinhaItem {
  * Contratos ativos de clientes fora da Lixeira que vencem em até `ate` dias de `hoje` (0 = vence hoje) ou
  * já venceram. Contratos que já têm uma vigência seguinte (`renovado_de` apontando para eles) saem da lista.
  * "Renovado" e "não renovou" sem sucessor continuam, para a tela mostrá-los em "Ver concluídos".
+ * Filtros opcionais (todos juntos): nome do cliente, produto, seguradora, faixa de vencimento e situação da renovação.
  */
-export function listarRenovaveis(db: Db, hoje: string, ate: number = 60): ItemRenovacao[] {
+export function listarRenovaveis(db: Db, hoje: string, ate: number = 60, filtro: FiltroRenovacoes = {}): ItemRenovacao[] {
   const linhas = db.prepare(
     `SELECT c.id, c.cliente_id, cl.nome, c.produto, c.seguradora, c.fim, c.situacao_renovacao
        FROM contratos c JOIN clientes cl ON cl.id = c.cliente_id
       WHERE c.situacao = 'ativo' AND cl.apagado_em IS NULL
         AND NOT EXISTS (SELECT 1 FROM contratos s WHERE s.renovado_de = c.id)`
   ).all() as LinhaItem[]
+  const seg = filtro.seguradora ? nomeNormalizado(filtro.seguradora) : ''
   const itens: ItemRenovacao[] = linhas
     .filter((l) => diasParaVencer(l.fim, hoje) <= ate)
+    .filter((l) => !filtro.texto || contemTexto(l.nome, filtro.texto))
+    .filter((l) => !seg || nomeNormalizado(l.seguradora) === seg)
+    .filter((l) => !filtro.faixa || faixaVencimento(diasParaVencer(l.fim, hoje)) === filtro.faixa)
     .map((l) => ({
       contratoId: l.id, clienteId: l.cliente_id, clienteNome: l.nome, produto: l.produto,
       seguradora: l.seguradora, fim: l.fim, situacao: l.situacao_renovacao
     }))
-  return ordenarRenovacoes(itens, 'urgencia', hoje)
+  return ordenarRenovacoes(filtrarRenovacoes(itens, { produto: filtro.produto, situacao: filtro.situacao }), 'urgencia', hoje)
 }
 
 /**

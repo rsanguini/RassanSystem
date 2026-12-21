@@ -3,7 +3,7 @@ import {
   cepValido, cnpjValido, cpfValido, dataBRParaISO, emailValido, erroCep, erroDocumento, erroEmail, erroPlaca, erroTelefone,
   exibirDocumento, exibirPlaca, exibirTelefone, formatarPremio, lerPremio, mascaraCep, mascaraCnpj, mascaraCpf,
   mascaraData, mascaraDocumento, mascaraPlaca, mascaraTelefone, normalizarPlaca, placaValida, semContato, telefoneValido,
-  CONTATO_PROVISORIO
+  CONTATO_PROVISORIO, documentoParcial
 } from '@/shared/campos'
 
 describe('telefone', () => {
@@ -237,5 +237,15 @@ describe('semContato', () => {
     expect(semContato('+55 (11) 98888-7777', null)).toBe(false)
     expect(semContato(null, 'a@b.com')).toBe(false)
     expect(semContato(CONTATO_PROVISORIO, 'a@b.com')).toBe(false)
+  })
+})
+
+describe('documentoParcial', () => {
+  it('esconde o começo e o fim de CPF e CNPJ, com ou sem pontuação', () => {
+    expect(documentoParcial('123.456.789-09')).toBe('***.456.789-**')
+    expect(documentoParcial('12345678909')).toBe('***.456.789-**')
+    expect(documentoParcial('11.222.333/0001-81')).toBe('**.222.333/****-**')
+    expect(documentoParcial('1234567')).toBe('***67')
+    expect(documentoParcial(null)).toBe('')
   })
 })

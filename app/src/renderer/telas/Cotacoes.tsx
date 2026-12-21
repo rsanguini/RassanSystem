@@ -9,6 +9,8 @@ import { Botao } from '../componentes/Botao'
 import { Confirmar } from '../componentes/Confirmar'
 import { FormAnexarPdf, nomeDoArquivo } from '../componentes/FormAnexarPdf'
 import { FormContrato, limparErro } from '../componentes/FormContrato'
+import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
+import { filtroCotacoes, ouNada, PADRAO_COTACOES, useFiltros, useSeguradoras } from '../filtros'
 import { useHoje } from '../useHoje'
 
 /** Em "Fechada" e "Perdida" só as mais recentes aparecem de início. */
@@ -43,20 +45,24 @@ export function Cotacoes() {
   const [dialogo, setDialogo] = useState<Dialogo | null>(null)
   const [todas, setTodas] = useState<Partial<Record<Etapa, boolean>>>({})
   const pedido = useRef(0)
+  const [f, mudar, limpar] = useFiltros('cotacoes', PADRAO_COTACOES)
+  const seguradoras = useSeguradoras()
+  const filtro = filtroCotacoes(f)
+  const ativos = Object.keys(filtro).length
 
   const recarregar = useCallback(() => setRecarga((n) => n + 1), [])
 
   useEffect(() => {
     const meu = ++pedido.current
     window.api
-      .listarCotacoes(hoje)
+      .listarCotacoes(hoje, ...(ouNada(filtroCotacoes(f)) ? [filtroCotacoes(f)] : []))
       .then((r) => {
         if (meu !== pedido.current) return
         setItens(r)
         setErro('')
       })
       .catch(() => meu === pedido.current && setErro('Não foi possível carregar as cotações.'))
-  }, [hoje, recarga])
+  }, [hoje, recarga, f])
 
   async function avancar(it: ItemCotacao, etapa: Etapa) {
     setErro('')
@@ -84,8 +90,28 @@ export function Cotacoes() {
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
       {aviso && <p role="status" style={{ margin: 0, color: '#1F6B3A', fontWeight: 600 }}>{aviso}</p>}
 
+      <BarraFiltros
+        rotuloBusca="Buscar em cotações"
+        placeholder="Nome do cliente"
+        texto={f.texto}
+        aoMudarTexto={(texto) => mudar({ texto })}
+        seletores={[
+          { id: 'etapa', rotulo: 'Etapa', valor: f.etapa, opcoes: COLUNAS.map((e) => ({ valor: e, rotulo: ETAPAS[e] })), aoMudar: (v) => mudar({ etapa: v as typeof f.etapa }) },
+          { id: 'produto', rotulo: 'Produto', valor: f.produto, opcoes: PRODUTOS.map((p) => ({ valor: p.id, rotulo: p.rotulo })), aoMudar: (v) => mudar({ produto: v as typeof f.produto }) },
+          { id: 'origem', rotulo: 'Origem', valor: f.origem, opcoes: Object.entries(ORIGENS_COTACAO).map(([valor, rotulo]) => ({ valor, rotulo })), aoMudar: (v) => mudar({ origem: v as typeof f.origem }) },
+          { id: 'seguradora', rotulo: 'Seguradora', valor: f.seguradora, opcoes: seguradoras.map((x) => ({ valor: x, rotulo: x })), aoMudar: (seguradora) => mudar({ seguradora }) },
+          { id: 'retorno', rotulo: 'Retorno', valor: f.retorno, todos: 'Qualquer', opcoes: [{ valor: 'atrasado', rotulo: 'Atrasado' }, { valor: 'pendente', rotulo: 'Hoje ou atrasado' }], aoMudar: (v) => mudar({ retorno: v as typeof f.retorno }) }
+        ]}
+        ativos={ativos}
+        aoLimpar={limpar}
+        total={itens && !erro ? itens.length : null}
+      />
+      {itens && itens.length === 0 && ativos > 0 && !erro && (
+        <SemResultados texto={f.texto} ativos={ativos} aoLimpar={limpar} vazio="" vazioFiltrado="Nenhuma cotação com esses filtros." />
+      )}
+
       <div style={{ display: 'flex', gap: 16, overflowX: 'auto', paddingBottom: 8, alignItems: 'flex-start' }}>
-        {COLUNAS.map((etapa) => {
+        {COLUNAS.filter((e) => !f.etapa || e === f.etapa).map((etapa) => {
           const daColuna = lista.filter((i) => i.etapa === etapa)
           const encerrada = !ABERTAS.includes(etapa)
           const verTodas = todas[etapa] === true

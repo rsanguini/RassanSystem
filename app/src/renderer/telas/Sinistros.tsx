@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { dataBR } from '@/shared/data'
+import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
+import { filtroSinistros, ouNada, PADRAO_SINISTROS, useFiltros, useSeguradoras, type ChipSinistro } from '../filtros'
 import { PRODUTOS, type ItemSinistro, type Produto, type SituacaoSinistro, SITUACOES_SINISTRO } from '@/shared/tipos'
 import { limparErro } from '../componentes/FormContrato'
 import { ControleSituacaoSinistro, SeloSituacaoSinistro } from '../componentes/SituacaoSinistro'
 
-type Filtro = 'andamento' | 'encerrados' | 'todos'
+type Filtro = ChipSinistro
 const FILTROS: { id: Filtro; rotulo: string }[] = [
   { id: 'andamento', rotulo: 'Em andamento' },
   { id: 'encerrados', rotulo: 'Encerrados' },
@@ -35,7 +37,10 @@ export function Sinistros({ aoAbrirCliente }: SinistrosProps) {
   const [itens, setItens] = useState<ItemSinistro[] | null>(null)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
-  const [filtro, setFiltro] = useState<Filtro>('andamento')
+  const [f, alterar, limpar] = useFiltros('sinistros', PADRAO_SINISTROS)
+  const filtro = f.situacao
+  const seguradoras = useSeguradoras()
+  const ativos = Object.keys(filtroSinistros(f)).length + (filtro !== 'andamento' ? 1 : 0)
   // sinistros trocados nesta tela: ficam onde estão até o filtro mudar (a linha não some nem pula sob o mouse)
   const [mantidos, setMantidos] = useState<Set<number>>(new Set())
   const pedido = useRef(0)
@@ -43,16 +48,16 @@ export function Sinistros({ aoAbrirCliente }: SinistrosProps) {
   function carregar() {
     const meu = ++pedido.current
     window.api
-      .listarSinistros()
+      .listarSinistros(...(ouNada(filtroSinistros(f)) ? [filtroSinistros(f)] : []))
       .then((r) => { if (meu === pedido.current) { setItens(r); setErro('') } })
       .catch(() => { if (meu === pedido.current) setErro('Não foi possível carregar os sinistros.') })
   }
-  useEffect(carregar, [])
+  useEffect(carregar, [f.texto, f.produto, f.seguradora])
   useEffect(() => () => { pedido.current++ }, [])
 
-  function escolher(f: Filtro) {
-    if (f === filtro) return
-    setFiltro(f); setMantidos(new Set()); setAviso('')
+  function escolher(novo: Filtro) {
+    if (novo === filtro) return
+    alterar({ situacao: novo }); setMantidos(new Set()); setAviso('')
     carregar()
   }
 
@@ -77,21 +82,39 @@ export function Sinistros({ aoAbrirCliente }: SinistrosProps) {
       <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
         Ocorrências de cada seguro, com andamento e PDFs do processo. Nada é apagado, só encerrado. Para registrar um sinistro novo, abra a ficha do cliente.
       </p>
-      <div role="group" aria-label="Filtrar sinistros" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {FILTROS.map((f) => (
-          <button key={f.id} type="button" aria-label={`Filtrar: ${f.rotulo}`} aria-pressed={filtro === f.id} onClick={() => escolher(f.id)} style={chip(filtro === f.id)}>
-            {f.rotulo}
-          </button>
-        ))}
-      </div>
+      <BarraFiltros
+        rotuloBusca="Buscar em sinistros"
+        placeholder="Cliente, tipo ou descrição"
+        texto={f.texto}
+        aoMudarTexto={(texto) => alterar({ texto })}
+        seletores={[
+          { id: 'produto', rotulo: 'Produto', valor: f.produto, opcoes: PRODUTOS.map((p) => ({ valor: p.id, rotulo: p.rotulo })), aoMudar: (v) => alterar({ produto: v as typeof f.produto }) },
+          { id: 'seguradora', rotulo: 'Seguradora', valor: f.seguradora, opcoes: seguradoras.map((x) => ({ valor: x, rotulo: x })), aoMudar: (seguradora) => alterar({ seguradora }) }
+        ]}
+        ativos={ativos}
+        aoLimpar={limpar}
+        total={itens && !erro ? visiveis.length : null}
+      >
+        <div role="group" aria-label="Filtrar sinistros" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {FILTROS.map((x) => (
+            <button key={x.id} type="button" aria-label={`Filtrar: ${x.rotulo}`} aria-pressed={filtro === x.id} onClick={() => escolher(x.id)} style={chip(filtro === x.id)}>
+              {x.rotulo}
+            </button>
+          ))}
+        </div>
+      </BarraFiltros>
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
       {aviso && <p role="status" style={{ margin: 0, color: '#1E6B3A', fontWeight: 600 }}>{aviso}</p>}
       {itens && visiveis.length === 0 && !erro && (
-        <p style={{ margin: 0, padding: '16px 4px', color: '#5B6672' }}>
-          {itens.length === 0
-            ? 'Nenhum sinistro registrado ainda.'
-            : filtro === 'andamento' ? 'Nenhum sinistro em andamento.' : 'Nenhum sinistro encerrado.'}
-        </p>
+        Object.keys(filtroSinistros(f)).length > 0
+          ? <SemResultados texto={f.texto} ativos={Object.keys(filtroSinistros(f)).length} aoLimpar={limpar} vazio="" />
+          : (
+            <p style={{ margin: 0, padding: '16px 4px', color: '#5B6672' }}>
+              {itens.length === 0
+                ? 'Nenhum sinistro registrado ainda.'
+                : filtro === 'andamento' ? 'Nenhum sinistro em andamento.' : 'Nenhum sinistro encerrado.'}
+            </p>
+          )
       )}
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         {visiveis.map((it) => (

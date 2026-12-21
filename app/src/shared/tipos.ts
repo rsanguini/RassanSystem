@@ -165,10 +165,96 @@ export interface NovoCliente {
   observacao?: string
 }
 
+/** Situação do contrato, para filtrar clientes: ativo (em vigor), vencendo (até 30 dias), vencido (sem renovação) ou cancelado. */
+export type SituacaoContratoFiltro = 'ativo' | 'vencendo' | 'vencido' | 'cancelado'
+export const SITUACOES_CONTRATO_FILTRO: Record<SituacaoContratoFiltro, string> = {
+  ativo: 'Ativo', vencendo: 'Vencendo em até 30 dias', vencido: 'Vencido', cancelado: 'Cancelado'
+}
+
+/**
+ * Campos vazios não filtram. `produto`, `seguradora` e `situacaoContrato` valem para o MESMO contrato do cliente
+ * (cliente com carro na Porto e moto na Azul não aparece em "Porto + Moto"). `texto`: nome, CPF/CNPJ, telefone, e-mail, placa.
+ */
 export interface FiltroClientes {
   texto?: string
   tipo?: TipoCliente
   vence30?: boolean
+  produto?: Produto
+  seguradora?: string
+  situacaoContrato?: SituacaoContratoFiltro
+  semContato?: boolean
+}
+
+export interface FiltroCotacoes {
+  /** nome do cliente */
+  texto?: string
+  etapa?: Etapa
+  produto?: Produto
+  origem?: OrigemCotacao
+  /** seguradora de algum PDF da cotação ou do contrato em que ela fechou */
+  seguradora?: string
+  /** atrasado: retorno antes de hoje; pendente: retorno hoje ou antes (só cotações abertas) */
+  retorno?: 'atrasado' | 'pendente'
+}
+
+export type FaixaRenovacao = 'vencido' | 'ate30' | 'de31a60'
+/** 'sem_resposta': ninguém falou com o cliente ainda (sem contato) ou o cliente ainda não respondeu (aguardando). */
+export type SituacaoRenovacaoFiltro = SituacaoRenovacao | 'sem_resposta'
+
+export interface FiltroRenovacoes {
+  texto?: string
+  produto?: Produto
+  seguradora?: string
+  faixa?: FaixaRenovacao
+  situacao?: SituacaoRenovacaoFiltro
+}
+
+export interface FiltroSinistros {
+  /** nome do cliente, tipo ou descrição do sinistro */
+  texto?: string
+  /** 'andamento' = aberto + em análise; 'encerrados' = pago, negado e encerrado */
+  situacao?: SituacaoSinistro | 'andamento' | 'encerrados'
+  produto?: Produto
+  seguradora?: string
+}
+
+export interface FiltroCancelados {
+  texto?: string
+  tipo?: 'cancelado' | 'nao_renovou'
+  produto?: Produto
+}
+
+export interface FiltroLixeira {
+  texto?: string
+}
+
+/** Sugestão da busca rápida do topo: documento já mascarado (CPF/CNPJ parcial) e produtos dos contratos ativos. */
+export interface ResultadoBuscaRapida {
+  id: number
+  nome: string
+  documento: string | null
+  produtos: Produto[]
+}
+
+export type IdSecaoAtencao = 'sinistros' | 'vencidos' | 'ate30' | 'cotacoes' | 'de31a60' | 'saude'
+
+export interface ItemAtencao {
+  clienteId: number
+  clienteNome: string
+  produto: Produto
+  /** frase curta: o que está pendente */
+  motivo: string
+  /** data que explica o motivo (ocorrência, fim da vigência, retorno, aniversário), ISO */
+  data: string
+  faixa: import('./dominio').FaixaVencimento | null
+}
+
+/** Seção do Início "O que precisa de atenção". `itens` tem no máximo 5; `total` é quantos existem de verdade. */
+export interface SecaoAtencao {
+  id: IdSecaoAtencao
+  titulo: string
+  total: number
+  itens: ItemAtencao[]
 }
 
 export interface ResumoCliente {

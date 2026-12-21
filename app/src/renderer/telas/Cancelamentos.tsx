@@ -3,6 +3,8 @@ import { dataBR } from '@/shared/data'
 import { PRODUTOS, type ItemCancelado } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
 import { limparErro } from '../componentes/FormContrato'
+import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
+import { filtroCancelamentos, ouNada, PADRAO_CANCELAMENTOS, useFiltros } from '../filtros'
 import { linkCliente } from './Sinistros'
 
 const rotuloProduto = (id: string) => PRODUTOS.find((p) => p.id === id)?.rotulo ?? id
@@ -24,15 +26,17 @@ export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
   const [itens, setItens] = useState<ItemCancelado[] | null>(null)
   const [erro, setErro] = useState('')
   const pedido = useRef(0)
+  const [f, alterar, limpar] = useFiltros('cancelamentos', PADRAO_CANCELAMENTOS)
+  const ativos = Object.keys(filtroCancelamentos(f)).length
 
   function carregar() {
     const meu = ++pedido.current
     window.api
-      .listarCancelados()
+      .listarCancelados(...(ouNada(filtroCancelamentos(f)) ? [filtroCancelamentos(f)] : []))
       .then((r) => { if (meu === pedido.current) setItens(r) })
       .catch(() => { if (meu === pedido.current) setErro('Não foi possível carregar os cancelamentos.') })
   }
-  useEffect(carregar, [])
+  useEffect(carregar, [f.texto, f.tipo, f.produto])
   useEffect(() => () => { pedido.current++ }, [])
 
   /** Reativar é fácil de desfazer (cancelar de novo), então não pede confirmação. */
@@ -53,9 +57,22 @@ export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
       <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
         Seguros cancelados no meio da vigência e os que não foram renovados. Nada é apagado: o contrato continua no histórico e pode ser reativado.
       </p>
+      <BarraFiltros
+        rotuloBusca="Buscar em cancelamentos"
+        placeholder="Nome do cliente"
+        texto={f.texto}
+        aoMudarTexto={(texto) => alterar({ texto })}
+        seletores={[
+          { id: 'tipo', rotulo: 'Tipo', valor: f.tipo, opcoes: [{ valor: 'cancelado', rotulo: 'Cancelado' }, { valor: 'nao_renovou', rotulo: 'Não renovou' }], aoMudar: (v) => alterar({ tipo: v as typeof f.tipo }) },
+          { id: 'produto', rotulo: 'Produto', valor: f.produto, opcoes: PRODUTOS.map((p) => ({ valor: p.id, rotulo: p.rotulo })), aoMudar: (v) => alterar({ produto: v as typeof f.produto }) }
+        ]}
+        ativos={ativos}
+        aoLimpar={limpar}
+        total={itens && !erro ? itens.length : null}
+      />
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
       {itens && itens.length === 0 && !erro && (
-        <p style={{ margin: 0, padding: '16px 4px', color: '#5B6672' }}>Nenhum cancelamento ou seguro sem renovar.</p>
+        <SemResultados texto={f.texto} ativos={ativos} aoLimpar={limpar} vazio="Nenhum cancelamento ou seguro sem renovar." />
       )}
       {itens && itens.length > 0 && (
         <div style={{ background: '#fff', border: '1px solid #E5DFD6', borderRadius: 14, padding: '8px 8px 4px', overflowX: 'auto' }}>

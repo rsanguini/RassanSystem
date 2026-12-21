@@ -1,6 +1,6 @@
 import type { Db } from '../banco'
-import { diasParaVencer } from '@/shared/dominio'
-import { DIAS_LIXEIRA, type ItemLixeira } from '@/shared/tipos'
+import { contemTexto, diasParaVencer } from '@/shared/dominio'
+import { DIAS_LIXEIRA, type FiltroLixeira, type ItemLixeira } from '@/shared/tipos'
 
 function historico(db: Db, id: number, evento: string, em: string) {
   db.prepare('INSERT INTO historico (entidade, entidade_id, evento, detalhe, em) VALUES (?, ?, ?, NULL, ?)').run(
@@ -22,11 +22,13 @@ export function restaurarCliente(db: Db, id: number, hoje: string): void {
   })()
 }
 
-export function listarLixeira(db: Db, hoje: string): ItemLixeira[] {
+/** Quem está na Lixeira, os mais perto de sumir primeiro. `filtro.texto` procura pelo nome (sem acento nem caixa). */
+export function listarLixeira(db: Db, hoje: string, filtro: FiltroLixeira = {}): ItemLixeira[] {
   const linhas = db.prepare(
     'SELECT id, nome, tipo, apagado_em FROM clientes WHERE apagado_em IS NOT NULL'
   ).all() as { id: number; nome: string; tipo: 'pessoa' | 'empresa'; apagado_em: string }[]
   return linhas
+    .filter((l) => !filtro.texto || contemTexto(l.nome, filtro.texto))
     .map((l) => ({
       id: l.id, nome: l.nome, tipo: l.tipo, apagadoEm: l.apagado_em,
       diasRestantes: DIAS_LIXEIRA - diasParaVencer(hoje, l.apagado_em)

@@ -16,14 +16,29 @@ export function diasParaVencer(fim: string, hoje: string): number {
   return Math.round((utc(fim) - utc(hoje)) / MS_DIA)
 }
 
+const ehBissexto = (ano: number) => (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0
+
 /** Mesma data um ano depois, só com texto; 29/02 vira 28/02 quando o ano seguinte não é bissexto. */
 export function somarUmAno(iso: string): string {
   const [a, m, d] = iso.split('-').map(Number)
   const ano = a + 1
-  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0
-  const dia = m === 2 && d === 29 && !bissexto ? 28 : d
+  const dia = m === 2 && d === 29 && !ehBissexto(ano) ? 28 : d
   const p = (n: number, t = 2) => String(n).padStart(t, '0')
   return `${p(ano, 4)}-${p(m)}-${p(dia)}`
+}
+
+/**
+ * Próxima vez em que o dia/mês de `base` cai (hoje conta). 29/02 vira 28/02 nos anos que não são bissextos.
+ * Nunca antes de `base`. Serve para o aniversário (reajuste) do plano de saúde.
+ */
+export function proximoAniversario(base: string, hoje: string): string {
+  const [, m, d] = base.split('-').map(Number)
+  const p = (n: number, t = 2) => String(n).padStart(t, '0')
+  const em = (ano: number) => `${p(ano, 4)}-${p(m)}-${p(m === 2 && d === 29 && !ehBissexto(ano) ? 28 : d)}`
+  const ano = Number(hoje.slice(0, 4))
+  let c = em(ano)
+  if (c < hoje) c = em(ano + 1)
+  return c < base ? base : c
 }
 
 /** Dias até o primeiro retorno ao cliente numa cotação nova, quando a data não é informada. */
@@ -75,11 +90,20 @@ export function ordenarRenovacoes(
 
 export function filtrarRenovacoes(
   itens: ItemRenovacao[],
-  f: { situacao?: SituacaoRenovacao; produto?: Produto }
+  f: { situacao?: SituacaoRenovacao | 'sem_resposta'; produto?: Produto }
 ): ItemRenovacao[] {
-  return itens.filter(
-    i => (!f.situacao || i.situacao === f.situacao) && (!f.produto || i.produto === f.produto)
-  )
+  const situacaoOk = (i: ItemRenovacao) =>
+    !f.situacao ||
+    (f.situacao === 'sem_resposta' ? i.situacao === 'sem_contato' || i.situacao === 'aguardando_cliente' : i.situacao === f.situacao)
+  return itens.filter(i => situacaoOk(i) && (!f.produto || i.produto === f.produto))
+}
+
+/** "vencido há 3 dias", "vence hoje", "em 12 dias". */
+export function textoDias(fim: string, hoje: string): string {
+  const d = diasParaVencer(fim, hoje)
+  if (d < 0) return `vencido há ${-d} ${-d === 1 ? 'dia' : 'dias'}`
+  if (d === 0) return 'vence hoje'
+  return `em ${d} ${d === 1 ? 'dia' : 'dias'}`
 }
 
 export function separarConcluidos(itens: ItemRenovacao[]): {
@@ -133,4 +157,11 @@ export function nomeUnico(nome: string, existentes: string[]): string {
 /** Chave para comparar nomes de clientes: sem acento, sem caixa, sem espaços nas pontas nem repetidos. */
 export function nomeNormalizado(nome: string): string {
   return nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+/** Busca por texto: sem acento, sem caixa, espaços repetidos contam como um. Consulta vazia casa tudo. */
+export function contemTexto(campo: string | null | undefined, consulta: string): boolean {
+  const q = nomeNormalizado(consulta)
+  if (!q) return true
+  return campo ? nomeNormalizado(campo).includes(q) : false
 }

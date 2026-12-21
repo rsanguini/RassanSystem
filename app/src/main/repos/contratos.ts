@@ -1,7 +1,7 @@
 import type { Db } from '../banco'
 import { erroDocumento, erroPlaca, mascaraCnpj, normalizarPlaca } from '@/shared/campos'
 import { dataISOValida } from '@/shared/data'
-import { diasParaVencer, faixaVencimento } from '@/shared/dominio'
+import { diasParaVencer, faixaVencimento, nomeNormalizado } from '@/shared/dominio'
 import { CAMPOS_PRODUTO } from '@/shared/produtos'
 import {
   PRODUTOS, type Contrato, type ContratoFicha, type NovoContrato, type Produto, type SituacaoRenovacao
@@ -173,4 +173,19 @@ export function listarContratos(db: Db, clienteId: number, hoje: string): Contra
     })
     .sort((a, b) =>
       Number(a.situacao === 'cancelado') - Number(b.situacao === 'cancelado') || a.fim.localeCompare(b.fim) || a.id - b.id)
+}
+
+/** Seguradoras que aparecem nos contratos de clientes fora da Lixeira (sem repetir por acento ou caixa), em ordem alfabética. */
+export function listarSeguradoras(db: Db): string[] {
+  const linhas = db.prepare(
+    `SELECT DISTINCT c.seguradora FROM contratos c JOIN clientes cl ON cl.id = c.cliente_id
+      WHERE cl.apagado_em IS NULL AND TRIM(c.seguradora) <> '' ORDER BY c.seguradora`
+  ).all() as { seguradora: string }[]
+  const vistos = new Map<string, string>()
+  for (const { seguradora } of linhas) {
+    const nome = seguradora.trim()
+    const chave = nomeNormalizado(nome)
+    if (!vistos.has(chave)) vistos.set(chave, nome)
+  }
+  return [...vistos.values()].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }))
 }

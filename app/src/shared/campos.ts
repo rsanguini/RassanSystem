@@ -107,6 +107,15 @@ export function exibirDocumento(s: string | null | undefined): string {
   return n === 11 ? mascaraCpf(s) : n === 14 ? mascaraCnpj(s) : s
 }
 
+/** Para listas rápidas: esconde o começo e o fim. CPF vira ***.456.789-**; CNPJ vira **.345.678/****-**; o resto mostra só o final. */
+export function documentoParcial(s: string | null | undefined): string {
+  const d = soDigitos(s ?? '')
+  if (!d) return ''
+  if (d.length === 11) return `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**`
+  if (d.length === 14) return `**.${d.slice(2, 5)}.${d.slice(5, 8)}/****-**`
+  return d.length > 4 ? `***${d.slice(-2)}` : '***'
+}
+
 // ---- CEP ----
 export const mascaraCep = (s: string) => soDigitos(s).slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2')
 export const cepValido = (s: string) => soDigitos(s).length === 8

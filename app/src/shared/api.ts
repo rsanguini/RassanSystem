@@ -1,6 +1,6 @@
 import type {
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, NovoOrcamentoRapido, PdfEscolhido, PlanoImportacao, ResultadoOrcamentoRapido, ResultadoSugestoes, ResultadoImportacao, ResumoCliente, SituacaoRenovacao
+  Cotacao, Etapa, FiltroCancelados, FiltroCotacoes, FiltroLixeira, FiltroRenovacoes, FiltroSinistros, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, NovoOrcamentoRapido, PdfEscolhido, PlanoImportacao, ResultadoOrcamentoRapido, ResultadoBuscaRapida, ResultadoSugestoes, ResultadoImportacao, SecaoAtencao, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
 /** chaves_ausentes: chaves.json não existe (o banco existe); chaves_invalidas: existe mas está estragado */
@@ -94,14 +94,20 @@ export interface Api {
   entrarComCodigo(codigo: string, novaSenha: string): Promise<ResultadoEntradaCodigo>
   trocarSenha(atual: string, nova: string): Promise<ResultadoTrocaSenha>
   // Clientes e Lixeira. `hoje` é AAAA-MM-DD local (hojeISO). As operações da Lixeira usam o "hoje" do main.
+  /** Filtros vazios não filtram. `hoje` só importa para os filtros de vencimento. */
   listarClientes(filtro: FiltroClientes, hoje: string): Promise<ResumoCliente[]>
+  /** Busca do topo do programa: até 8 clientes (nome, CPF/CNPJ, telefone, e-mail ou placa), com documento parcial e produtos ativos. */
+  buscaRapida(texto: string, hoje: string): Promise<ResultadoBuscaRapida[]>
+  /** Seguradoras que existem nos contratos (para o filtro das telas). */
+  listarSeguradoras(): Promise<string[]>
   obterCliente(id: number): Promise<Cliente | null>
   criarCliente(dados: NovoCliente): Promise<Cliente>
   atualizarCliente(id: number, dados: NovoCliente): Promise<Cliente>
   /** Outro cliente com o mesmo CPF/CNPJ (só dígitos), ou null. `ignorarId` serve para a edição. */
   buscarDuplicado(documento: string, ignorarId?: number): Promise<Cliente | null>
   moverParaLixeira(id: number): Promise<void>
-  listarLixeira(): Promise<ItemLixeira[]>
+  /** Todos os que estão na Lixeira, ou só os que casam com o nome (`filtro.texto`). */
+  listarLixeira(filtro?: FiltroLixeira): Promise<ItemLixeira[]>
   restaurarCliente(id: number): Promise<void>
   // Contratos e beneficiários. Datas AAAA-MM-DD. Erros de validação chegam como Error com mensagem em pt-BR.
   listarContratos(clienteId: number, hoje: string): Promise<ContratoFicha[]>
@@ -130,12 +136,14 @@ export interface Api {
    */
   criarOrcamentoRapido(dados: NovoOrcamentoRapido, hoje: string): Promise<ResultadoOrcamentoRapido>
   // Início e Renovações. `hoje` vem do relógio local do renderer (useHoje); o main não lê o relógio para listar/contar.
-  listarRenovaveis(hoje: string): Promise<ItemRenovacao[]>
+  listarRenovaveis(hoje: string, filtro?: FiltroRenovacoes): Promise<ItemRenovacao[]>
   marcarRenovacao(contratoId: number, situacao: SituacaoRenovacao): Promise<void>
   renovar(contratoId: number, nova: NovaVigencia): Promise<Contrato>
   contarInicio(hoje: string): Promise<ContagemInicio>
+  /** "O que precisa de atenção" do Início: seções na ordem de prioridade, sem as vazias, até 5 itens cada. */
+  listarAtencao(hoje: string): Promise<SecaoAtencao[]>
   // Cotações. O sistema só registra pedido, andamento e PDFs (a cotação é feita fora). Erros chegam em pt-BR.
-  listarCotacoes(hoje: string): Promise<ItemCotacao[]>
+  listarCotacoes(hoje: string, filtro?: FiltroCotacoes): Promise<ItemCotacao[]>
   criarCotacao(dados: NovaCotacao): Promise<Cotacao>
   mudarEtapaCotacao(id: number, etapa: Etapa, motivo?: string): Promise<void>
   alterarRetornoCotacao(id: number, retornarEm: string): Promise<void>
@@ -145,11 +153,11 @@ export interface Api {
   // Sinistros e Cancelamentos. Datas AAAA-MM-DD; o main usa o relógio local ("hoje") para validar e para o histórico.
   abrirSinistro(dados: NovoSinistro): Promise<Sinistro>
   mudarSituacaoSinistro(id: number, situacao: SituacaoSinistro): Promise<void>
-  listarSinistros(): Promise<ItemSinistro[]>
+  listarSinistros(filtro?: FiltroSinistros): Promise<ItemSinistro[]>
   listarSinistrosDoContrato(contratoId: number): Promise<Sinistro[]>
   listarDocumentosSinistro(id: number): Promise<Documento[]>
   /** Cancelados e "não renovou". Reativar usa `reativarContrato` (cancelado) ou `marcarRenovacao(id, 'sem_contato')`. */
-  listarCancelados(): Promise<ItemCancelado[]>
+  listarCancelados(filtro?: FiltroCancelados): Promise<ItemCancelado[]>
   // Backup e restauração. O renderer nunca manda caminhos: a pasta externa vem da caixa de diálogo do main
   // e a restauração recebe só o id de um item de listarBackups.
   obterEstadoBackup(): Promise<EstadoBackup>

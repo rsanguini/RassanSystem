@@ -1,9 +1,9 @@
 import type { Db } from '../banco'
 import {
-  CONTATO_PROVISORIO, erroDocumento, erroEmail, erroTelefone, mascaraDocumento, mascaraTelefone, semContato
+  CONTATO_PROVISORIO, documentoParcial, erroDocumento, erroEmail, erroTelefone, mascaraDocumento, mascaraTelefone, semContato
 } from '@/shared/campos'
-import { diasParaVencer, faixaVencimento } from '@/shared/dominio'
-import type { Cliente, FiltroClientes, NovoCliente, ResumoCliente } from '@/shared/tipos'
+import { diasParaVencer, faixaVencimento, nomeNormalizado } from '@/shared/dominio'
+import type { Cliente, FiltroClientes, NovoCliente, Produto, ResultadoBuscaRapida, ResumoCliente } from '@/shared/tipos'
 
 export class ValidacaoCliente extends Error {
   constructor(mensagem: string) {
@@ -33,7 +33,6 @@ const paraCliente = (l: Linha): Cliente => ({
 })
 
 const soDigitos = (s: string) => s.replace(/\D/g, '')
-const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const normPlaca = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const vazioNulo = (s?: string) => (s && s.trim() ? s.trim() : null)
 
@@ -123,6 +122,14 @@ export function achaDuplicado(db: Db, doc: string, ignorarId?: number): Cliente 
   return l ? paraCliente(l) : null
 }
 
+const texto_numerico = /^[\d.\-/\s()+]+$/
+
+/**
+ * Clientes fora da Lixeira, por nome. Todos os filtros são opcionais e se somam (E).
+ * - `texto`: nome, e-mail, CPF/CNPJ (com ou sem pontuação), telefone (só dígitos, com DDD ou +55) e placa; sem acento nem caixa.
+ * - `produto`, `seguradora` e `situacaoContrato` valem para o MESMO contrato. "Vencendo" (0 a 30 dias) e "vencido" ignoram contrato
+ *   que já tem vigência seguinte (renovado). `vence30` é o mesmo que `situacaoContrato: 'vencendo'`.
+ */
 export function buscarClientes(db: Db, f: FiltroClientes, hoje: string): ResumoCliente[] {
   const linhas = db.prepare(
     `SELECT id, nome, tipo, documento, documento_digitos, telefone, email FROM clientes
@@ -132,33 +139,53 @@ export function buscarClientes(db: Db, f: FiltroClientes, hoje: string): ResumoC
   })[]
 
   const contratos = db.prepare(
-    `SELECT cliente_id, fim, situacao, CASE WHEN json_valid(campos_produto) THEN json_extract(campos_produto, '$.placa') END AS placa FROM contratos`
-  ).all() as { cliente_id: number; fim: string; situacao: string; placa: string | null }[]
-  const fims = new Map<number, string[]>()
-  const placas = new Map<number, string[]>()
-  for (const c of contratos) {
-    if (c.situacao === 'ativo') fims.set(c.cliente_id, [...(fims.get(c.cliente_id) ?? []), c.fim])
-    if (typeof c.placa === 'string' && c.placa) placas.set(c.cliente_id, [...(placas.get(c.cliente_id) ?? []), normPlaca(c.placa)])
+    `SELECT c.cliente_id, c.produto, c.seguradora, c.fim, c.situacao,
+            EXISTS (SELECT 1 FROM contratos s WHERE s.renovado_de = c.id) AS renovado,
+            CASE WHEN json_valid(c.campos_produto) THEN json_extract(c.campos_produto, '$.placa') END AS placa
+       FROM contratos c`
+  ).all() as {
+    cliente_id: number; produto: string; seguradora: string; fim: string; situacao: 'ativo' | 'cancelado'
+    renovado: number; placa: string | null
+  }[]
+  const doCliente = new Map<number, typeof contratos>()
+  for (const c of contratos) doCliente.set(c.cliente_id, [...(doCliente.get(c.cliente_id) ?? []), c])
+
+  const situacao = f.situacaoContrato ?? (f.vence30 ? 'vencendo' : undefined)
+  const seguradora = f.seguradora ? nomeNormalizado(f.seguradora) : ''
+  const filtraContrato = Boolean(f.produto || seguradora || situacao)
+  const casaContrato = (c: (typeof contratos)[number]): boolean => {
+    if (f.produto && c.produto !== f.produto) return false
+    if (seguradora && nomeNormalizado(c.seguradora) !== seguradora) return false
+    const dias = diasParaVencer(c.fim, hoje)
+    switch (situacao) {
+      case 'ativo': return c.situacao === 'ativo' && dias >= 0
+      case 'vencendo': return c.situacao === 'ativo' && !c.renovado && dias >= 0 && dias <= 30
+      case 'vencido': return c.situacao === 'ativo' && !c.renovado && dias < 0
+      case 'cancelado': return c.situacao === 'cancelado'
+      default: return true
+    }
   }
 
-  const texto = semAcento((f.texto ?? '').trim())
-  const soNumerico = /^[\d.\-/\s]+$/.test(texto)
-  const qDigitos = soNumerico ? soDigitos(texto) : ''
-  const qPlaca = normPlaca(texto)
+  const q = nomeNormalizado(f.texto ?? '')
+  const qDigitos = q && texto_numerico.test(q) ? soDigitos(q) : ''
+  const qPlaca = normPlaca(q)
 
   const lista: ResumoCliente[] = []
   for (const l of linhas) {
-    const meusFims = (fims.get(l.id) ?? []).sort()
-    if (f.vence30 && !meusFims.some((fim) => { const d = diasParaVencer(fim, hoje); return d >= 0 && d <= 30 })) continue
-    if (texto) {
+    const meus = doCliente.get(l.id) ?? []
+    if (filtraContrato && !meus.some(casaContrato)) continue
+    if (f.semContato && !semContato(l.telefone, l.email)) continue
+    if (q) {
       const acha =
-        semAcento(l.nome).includes(texto) ||
-        semAcento(l.documento ?? '').includes(texto) ||
-        (qDigitos !== '' && (l.documento_digitos ?? '').includes(qDigitos)) ||
-        (qPlaca !== '' && (placas.get(l.id) ?? []).some((p) => p.includes(qPlaca)))
+        nomeNormalizado(l.nome).includes(q) ||
+        nomeNormalizado(l.documento ?? '').includes(q) ||
+        nomeNormalizado(l.email ?? '').includes(q) ||
+        (qDigitos !== '' && ((l.documento_digitos ?? '').includes(qDigitos) || soDigitos(l.telefone ?? '').includes(qDigitos))) ||
+        (qPlaca !== '' && meus.some((c) => typeof c.placa === 'string' && normPlaca(c.placa).includes(qPlaca)))
       if (!acha) continue
     }
-    const proximo = meusFims[0] ?? null
+    const fims = meus.filter((c) => c.situacao === 'ativo').map((c) => c.fim).sort()
+    const proximo = fims[0] ?? null
     lista.push({
       id: l.id, nome: l.nome, tipo: l.tipo, documento: l.documento, telefone: l.telefone,
       semContato: semContato(l.telefone, l.email),
@@ -168,4 +195,19 @@ export function buscarClientes(db: Db, f: FiltroClientes, hoje: string): ResumoC
   return lista.sort(
     (a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }) || a.id - b.id
   )
+}
+
+export const MAX_BUSCA_RAPIDA = 8
+
+/** Busca do topo do programa: até 8 clientes (mesmas regras de texto de buscarClientes), documento parcial e produtos ativos. */
+export function buscaRapida(db: Db, texto: string, hoje: string): ResultadoBuscaRapida[] {
+  if (typeof texto !== 'string' || !texto.trim()) return []
+  const achados = buscarClientes(db, { texto }, hoje).slice(0, MAX_BUSCA_RAPIDA)
+  const produtosDe = db.prepare(`SELECT produto FROM contratos WHERE cliente_id = ? AND situacao = 'ativo' ORDER BY id`)
+  return achados.map((c) => ({
+    id: c.id,
+    nome: c.nome,
+    documento: c.documento ? documentoParcial(c.documento) || null : null,
+    produtos: [...new Set((produtosDe.all(c.id) as { produto: Produto }[]).map((p) => p.produto))]
+  }))
 }

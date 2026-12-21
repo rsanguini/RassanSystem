@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import logo from './assets/logo-branca.png'
+import { BuscaRapida } from './componentes/BuscaRapida'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
+import {
+  definirFiltros, PADRAO_CLIENTES, PADRAO_COTACOES, PADRAO_RENOVACOES, PADRAO_SINISTROS
+} from './filtros'
+import type { IdSecaoAtencao } from '@/shared/tipos'
 import { Cancelamentos } from './telas/Cancelamentos'
 import { Clientes } from './telas/Clientes'
 import { Configuracoes } from './telas/Configuracoes'
@@ -20,10 +25,21 @@ function Shell() {
   const [atual, setAtual] = useState<ItemMenu>('inicio')
   // clicar no menu reinicia a tela (ex.: sai da ficha e volta à lista)
   const [versao, setVersao] = useState(0)
-  // pequenos pedidos de navegação entre telas: filtro vindo do Início e ficha aberta a partir de Renovações
-  const [faixa, setFaixa] = useState<FiltroFaixa>('todas')
+  // pedido de navegação entre telas: ficha aberta a partir de Renovações, da busca rápida ou do Início
   const [clienteAberto, setClienteAberto] = useState<number | null>(null)
   const ir = (item: ItemMenu) => { setAtual(item); setVersao((v) => v + 1) }
+  const abrirCliente = (id: number) => { setClienteAberto(id); ir('clientes') }
+  /** Início → tela com o filtro pronto ("Ver todos"). O filtro é gravado por inteiro, sem sobras de buscas anteriores. */
+  const verTodos = (secao: IdSecaoAtencao) => {
+    setClienteAberto(null)
+    if (secao === 'sinistros') { definirFiltros('sinistros', { ...PADRAO_SINISTROS, situacao: 'andamento' }); ir('sinistros') }
+    else if (secao === 'vencidos') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'vencido', situacao: 'sem_resposta' }); ir('renovacoes') }
+    else if (secao === 'ate30') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'ate30' }); ir('renovacoes') }
+    else if (secao === 'de31a60') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'de31a60' }); ir('renovacoes') }
+    else if (secao === 'cotacoes') { definirFiltros('cotacoes', { ...PADRAO_COTACOES, retorno: 'pendente' }); ir('cotacoes') }
+    else { definirFiltros('clientes', { ...PADRAO_CLIENTES, produto: 'convenios_saude' }); ir('clientes') }
+  }
+  const abrirRenovacoes = (faixa: FiltroFaixa) => { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa }); ir('renovacoes') }
   const titulo = atual === 'importar' ? 'Importar pastas antigas' : ITENS_MENU.find((i) => i.id === atual)!.rotulo
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', minHeight: '100%', background: '#F6F4F0' }}>
@@ -41,7 +57,7 @@ function Shell() {
       >
         <img src={logo} alt="Rassan Corretora de Seguros" style={{ width: 200, height: 'auto', margin: '0 8px' }} />
         <div style={{ height: 2, width: 56, background: '#A88E71', margin: '0 8px' }} />
-        <Menu atual={atual} aoSelecionar={(i) => { setFaixa('todas'); setClienteAberto(null); ir(i) }} />
+        <Menu atual={atual} aoSelecionar={(i) => { setClienteAberto(null); ir(i) }} />
         <div style={{ marginTop: 'auto', padding: '0 8px', fontSize: 13, lineHeight: 1.5, color: '#C9D6E6' }}>
           Funciona sem internet.
           <br />
@@ -49,30 +65,35 @@ function Shell() {
         </div>
       </aside>
       <main style={{ flex: '999 1 560px', minWidth: 0, padding: 32 }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+          <BuscaRapida
+            aoAbrirCliente={abrirCliente}
+            aoVerTodos={(texto) => { definirFiltros('clientes', { ...PADRAO_CLIENTES, texto }); setClienteAberto(null); ir('clientes') }}
+          />
+        </div>
         <h1 style={{ margin: 0, fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', color: '#004182' }}>{titulo}</h1>
         <div key={`${atual}-${versao}`} style={{ marginTop: 20 }}>
           {atual === 'inicio' ? (
             <Inicio
-              aoAbrirRenovacoes={(f) => { setFaixa(f); ir('renovacoes') }}
+              aoAbrirRenovacoes={abrirRenovacoes}
+              aoAbrirCliente={abrirCliente}
+              aoVerTodos={verTodos}
               aoAbrirCotacoes={() => ir('cotacoes')}
               aoAbrirConfiguracoes={() => ir('config')}
               aoNovoOrcamento={() => ir('novo')}
             />
           ) : atual === 'novo' ? (
-            <NovoOrcamento aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
+            <NovoOrcamento aoAbrirCliente={abrirCliente} />
           ) : atual === 'renovacoes' ? (
-            <Renovacoes
-              faixaInicial={faixa}
-              aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }}
-            />
+            <Renovacoes aoAbrirCliente={abrirCliente} />
           ) : atual === 'clientes' ? (
             <Clientes abrirId={clienteAberto} />
           ) : atual === 'cotacoes' ? (
             <Cotacoes />
           ) : atual === 'sinistros' ? (
-            <Sinistros aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
+            <Sinistros aoAbrirCliente={abrirCliente} />
           ) : atual === 'cancelamentos' ? (
-            <Cancelamentos aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
+            <Cancelamentos aoAbrirCliente={abrirCliente} />
           ) : atual === 'lixeira' ? (
             <Lixeira />
           ) : atual === 'importar' ? (

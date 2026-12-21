@@ -2,14 +2,19 @@ import { useEffect, useState } from 'react'
 import { dataBR } from '@/shared/data'
 import type { ItemLixeira } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
+import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
+import { filtroLixeira, ouNada, PADRAO_LIXEIRA, useFiltros } from '../filtros'
 
 export function Lixeira() {
   const [itens, setItens] = useState<ItemLixeira[] | null>(null)
   const [erro, setErro] = useState('')
+  const [f, alterar, limpar] = useFiltros('lixeira', PADRAO_LIXEIRA)
+  const ativos = f.texto.trim() ? 1 : 0
 
   async function carregar() {
     try {
-      setItens(await window.api.listarLixeira())
+      const filtro = filtroLixeira(f)
+      setItens(await window.api.listarLixeira(...(ouNada(filtro) ? [filtro] : [])))
       setErro('')
     } catch {
       setErro('Não foi possível carregar a Lixeira.')
@@ -18,7 +23,7 @@ export function Lixeira() {
 
   useEffect(() => {
     void carregar()
-  }, [])
+  }, [f.texto])
 
   async function restaurar(id: number) {
     try {
@@ -34,8 +39,17 @@ export function Lixeira() {
       <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
         Clientes apagados ficam aqui por 90 dias. Depois disso são removidos de vez.
       </p>
+      <BarraFiltros
+        rotuloBusca="Buscar na Lixeira"
+        placeholder="Nome do cliente"
+        texto={f.texto}
+        aoMudarTexto={(texto) => alterar({ texto })}
+        ativos={ativos}
+        aoLimpar={limpar}
+        total={itens && !erro ? itens.length : null}
+      />
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
-      {itens && itens.length === 0 && !erro && <p style={{ margin: 0, padding: '24px 14px', color: '#5B6672' }}>A Lixeira está vazia.</p>}
+      {itens && itens.length === 0 && !erro && <SemResultados texto={f.texto} ativos={ativos} aoLimpar={limpar} vazio="A Lixeira está vazia." />}
       {itens && itens.length > 0 && (
         <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', borderRadius: 12, fontSize: 16 }}>
           <thead>

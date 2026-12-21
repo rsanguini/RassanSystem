@@ -1,8 +1,8 @@
 import type { Db } from '../banco'
 import { dataISOValida } from '@/shared/data'
-import { DIAS_RETORNO_PADRAO, somarDias } from '@/shared/dominio'
+import { contemTexto, DIAS_RETORNO_PADRAO, nomeNormalizado, somarDias } from '@/shared/dominio'
 import {
-  ETAPAS, ORIGENS_COTACAO, PRODUTOS, type Contrato, type Cotacao, type Etapa, type ItemCotacao, type NovaCotacao,
+  ETAPAS, ORIGENS_COTACAO, PRODUTOS, type Contrato, type FiltroCotacoes, type Cotacao, type Etapa, type ItemCotacao, type NovaCotacao,
   type NovoContrato, type OrigemCotacao, type Produto
 } from '@/shared/tipos'
 import { criarContrato, obterContrato } from './contratos'
@@ -112,16 +112,31 @@ export function fecharCotacao(db: Db, id: number, contrato: NovoContrato, hoje: 
 
 /**
  * Quadro: cotações de clientes fora da Lixeira. Abertas por retorno (sem data por último) e criação;
- * fechadas e perdidas, as mais recentes primeiro.
+ * fechadas e perdidas, as mais recentes primeiro. Filtros opcionais (todos juntos): nome do cliente, etapa, produto, origem,
+ * seguradora (de algum PDF da cotação ou do contrato em que fechou) e retorno (atrasado: antes de hoje; pendente: hoje ou antes).
  */
-export function listarCotacoes(db: Db, hoje: string): ItemCotacao[] {
+export function listarCotacoes(db: Db, hoje: string, filtro: FiltroCotacoes = {}): ItemCotacao[] {
   const linhas = db.prepare(
     `SELECT q.*, cl.nome AS cliente_nome FROM cotacoes q JOIN clientes cl ON cl.id = q.cliente_id
       WHERE cl.apagado_em IS NULL`
   ).all() as (Linha & { cliente_nome: string })[]
+  const seg = filtro.seguradora ? nomeNormalizado(filtro.seguradora) : ''
+  const seguradorasDe = db.prepare(
+    `SELECT seguradora FROM documentos WHERE cotacao_id = ?
+     UNION SELECT c.seguradora FROM cotacoes q JOIN contratos c ON c.id = q.contrato_id WHERE q.id = ?`
+  )
   const itens = linhas.map((l): ItemCotacao => {
     const c = paraCotacao(l)
     return { ...c, clienteNome: l.cliente_nome, atrasada: ABERTAS.includes(c.etapa) && c.retornarEm !== null && c.retornarEm < hoje }
+  }).filter((i) => {
+    if (filtro.etapa && i.etapa !== filtro.etapa) return false
+    if (filtro.produto && i.produto !== filtro.produto) return false
+    if (filtro.origem && i.origem !== filtro.origem) return false
+    if (filtro.texto && !contemTexto(i.clienteNome, filtro.texto)) return false
+    if (filtro.retorno === 'atrasado' && !i.atrasada) return false
+    if (filtro.retorno === 'pendente' && !(ABERTAS.includes(i.etapa) && i.retornarEm !== null && i.retornarEm <= hoje)) return false
+    if (seg && !(seguradorasDe.all(i.id, i.id) as { seguradora: string | null }[]).some((r) => nomeNormalizado(r.seguradora ?? '') === seg)) return false
+    return true
   })
   const abertas = itens.filter((i) => ABERTAS.includes(i.etapa)).sort((a, b) => {
     if (a.retornarEm !== b.retornarEm) {

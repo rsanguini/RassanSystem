@@ -1,7 +1,8 @@
 import type { Db } from '../banco'
 import { dataISOValida } from '@/shared/data'
+import { contemTexto, nomeNormalizado } from '@/shared/dominio'
 import {
-  SITUACOES_SINISTRO, type ItemCancelado, type ItemSinistro, type NovoSinistro, type Produto, type Sinistro,
+  SITUACOES_SINISTRO, type FiltroCancelados, type FiltroSinistros, type ItemCancelado, type ItemSinistro, type NovoSinistro, type Produto, type Sinistro,
   type SituacaoSinistro
 } from '@/shared/tipos'
 
@@ -97,23 +98,35 @@ export function listarSinistrosDoContrato(db: Db, contratoId: number): Sinistro[
   return ordenarSinistros(linhas.map(paraSinistro))
 }
 
-/** Todos os sinistros de clientes fora da Lixeira, com cliente e seguro. */
-export function listarSinistros(db: Db): ItemSinistro[] {
+/**
+ * Todos os sinistros de clientes fora da Lixeira, com cliente e seguro. Filtros opcionais (todos juntos): texto (cliente, tipo
+ * ou descrição), situação ('andamento' = aberto + em análise; 'encerrados' = pago, negado e encerrado), produto e seguradora.
+ */
+export function listarSinistros(db: Db, filtro: FiltroSinistros = {}): ItemSinistro[] {
   const linhas = db.prepare(
     `SELECT s.*, c.cliente_id, cl.nome AS cliente_nome, c.produto, c.seguradora
        FROM sinistros s JOIN contratos c ON c.id = s.contrato_id JOIN clientes cl ON cl.id = c.cliente_id
       WHERE cl.apagado_em IS NULL`
   ).all() as (Linha & { cliente_id: number; cliente_nome: string; produto: Produto; seguradora: string })[]
+  const seg = filtro.seguradora ? nomeNormalizado(filtro.seguradora) : ''
+  const situacaoOk = (s: SituacaoSinistro) =>
+    !filtro.situacao ||
+    (filtro.situacao === 'andamento' ? EM_ANDAMENTO.includes(s) : filtro.situacao === 'encerrados' ? !EM_ANDAMENTO.includes(s) : s === filtro.situacao)
   return ordenarSinistros(linhas.map((l): ItemSinistro => ({
     ...paraSinistro(l), clienteId: l.cliente_id, clienteNome: l.cliente_nome, produto: l.produto, seguradora: l.seguradora
-  })))
+  })).filter((i) =>
+    situacaoOk(i.situacao) &&
+    (!filtro.produto || i.produto === filtro.produto) &&
+    (!seg || nomeNormalizado(i.seguradora) === seg) &&
+    (!filtro.texto || contemTexto(i.clienteNome, filtro.texto) || contemTexto(i.tipo, filtro.texto) || contemTexto(i.descricao, filtro.texto))
+  ))
 }
 
 /**
  * Cancelados no meio da vigência e "não renovou" (ativos marcados assim e sem vigência seguinte), de clientes fora
- * da Lixeira. Data mais recente primeiro; empate pelo contrato de maior id.
+ * da Lixeira. Data mais recente primeiro; empate pelo contrato de maior id. Filtros opcionais: nome do cliente, tipo e produto.
  */
-export function listarCancelados(db: Db): ItemCancelado[] {
+export function listarCancelados(db: Db, filtro: FiltroCancelados = {}): ItemCancelado[] {
   const linhas = db.prepare(
     `SELECT c.id, c.cliente_id, cl.nome, c.produto, c.seguradora, c.situacao, c.fim, c.cancelado_em, c.motivo_cancelamento
        FROM contratos c JOIN clientes cl ON cl.id = c.cliente_id
@@ -135,5 +148,8 @@ export function listarCancelados(db: Db): ItemCancelado[] {
           contratoId: l.id, clienteId: l.cliente_id, clienteNome: l.nome, produto: l.produto, seguradora: l.seguradora,
           tipo: 'nao_renovou', data: l.fim, motivo: null
         })
+    .filter((i) =>
+      (!filtro.tipo || i.tipo === filtro.tipo) && (!filtro.produto || i.produto === filtro.produto) &&
+      (!filtro.texto || contemTexto(i.clienteNome, filtro.texto)))
     .sort((a, b) => b.data.localeCompare(a.data) || b.contratoId - a.contratoId)
 }

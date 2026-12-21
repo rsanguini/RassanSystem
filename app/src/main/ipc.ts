@@ -6,11 +6,12 @@ import { criarServicoBackup, type ServicoBackup } from './servicoBackup'
 import { agoraLocal } from '@/shared/data'
 import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
 import { listarDocumentos, listarDocumentosCotacao, listarDocumentosSinistro, obterDocumento } from './repos/documentos'
-import { exigirHoje } from './guardas'
+import { exigirHoje, limparFiltro } from './guardas'
 import { hojeISO } from '@/shared/data'
-import { achaDuplicado, atualizarCliente, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
+import { achaDuplicado, atualizarCliente, buscaRapida, buscarClientes, criarCliente, obterCliente } from './repos/clientes'
+import { listarAtencao } from './repos/atencao'
 import { adicionarBeneficiario, darSaidaBeneficiario, listarBeneficiarios } from './repos/beneficiarios'
-import { cancelarContrato, criarContrato, listarContratos, reativarContrato } from './repos/contratos'
+import { cancelarContrato, criarContrato, listarContratos, listarSeguradoras, reativarContrato } from './repos/contratos'
 import { contarInicio, listarRenovaveis, marcarRenovacao, renovar } from './repos/renovacoes'
 import { alterarRetorno, criarCotacao, fecharCotacao, listarCotacoes, mudarEtapa } from './repos/cotacoes'
 import {
@@ -22,7 +23,7 @@ import { listarLixeira, moverParaLixeira, restaurarCliente } from './repos/lixei
 
 export const CANAIS: (keyof Api)[] = [
   'estadoInicial', 'criarAcesso', 'entrar', 'entrarComCodigo', 'trocarSenha',
-  'listarClientes', 'obterCliente', 'criarCliente', 'atualizarCliente', 'buscarDuplicado',
+  'listarClientes', 'buscaRapida', 'listarSeguradoras', 'listarAtencao', 'obterCliente', 'criarCliente', 'atualizarCliente', 'buscarDuplicado',
   'moverParaLixeira', 'listarLixeira', 'restaurarCliente',
   'listarContratos', 'criarContrato', 'cancelarContrato', 'reativarContrato',
   'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
@@ -66,23 +67,26 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     escolherPdfs: orcamento.escolherPdfs,
     sugerirClientes: orcamento.sugerirClientes,
     criarOrcamentoRapido: orcamento.criarOrcamentoRapido,
-    listarClientes: async (f, hoje) => buscarClientes(db(), f, hoje),
+    listarClientes: async (f, hoje) => buscarClientes(db(), limparFiltro(f), exigirHoje(hoje)),
+    buscaRapida: async (texto, hoje) => buscaRapida(db(), texto, exigirHoje(hoje)),
+    listarSeguradoras: async () => listarSeguradoras(db()),
+    listarAtencao: async (hoje) => listarAtencao(db(), exigirHoje(hoje)),
     obterCliente: async (id) => obterCliente(db(), id),
     criarCliente: async (d) => criarCliente(db(), d, hojeISO()),
     atualizarCliente: async (id, d) => atualizarCliente(db(), id, d, hojeISO()),
     buscarDuplicado: async (doc, ignorarId) => achaDuplicado(db(), doc, ignorarId),
     moverParaLixeira: async (id) => moverParaLixeira(db(), id, hojeISO()),
-    listarLixeira: async () => listarLixeira(db(), hojeISO()),
+    listarLixeira: async (f) => listarLixeira(db(), hojeISO(), limparFiltro(f)),
     restaurarCliente: async (id) => restaurarCliente(db(), id, hojeISO()),
     listarContratos: async (clienteId, hoje) => listarContratos(db(), clienteId, hoje),
     criarContrato: async (d) => criarContrato(db(), d, hojeISO()),
     cancelarContrato: async (id, data, motivo) => cancelarContrato(db(), id, data, motivo),
     reativarContrato: async (id) => reativarContrato(db(), id, hojeISO()),
-    listarRenovaveis: async (hoje) => listarRenovaveis(db(), exigirHoje(hoje)),
+    listarRenovaveis: async (hoje, f) => listarRenovaveis(db(), exigirHoje(hoje), 60, limparFiltro(f)),
     marcarRenovacao: async (id, situacao) => marcarRenovacao(db(), id, situacao),
     renovar: async (id, nova) => renovar(db(), id, nova, hojeISO()),
     contarInicio: async (hoje) => contarInicio(db(), exigirHoje(hoje)),
-    listarCotacoes: async (hoje) => listarCotacoes(db(), exigirHoje(hoje)),
+    listarCotacoes: async (hoje, f) => listarCotacoes(db(), exigirHoje(hoje), limparFiltro(f)),
     criarCotacao: async (d) => criarCotacao(db(), d, hojeISO()),
     mudarEtapaCotacao: async (id, etapa, motivo) => mudarEtapa(db(), id, etapa, motivo),
     alterarRetornoCotacao: async (id, retornarEm) => alterarRetorno(db(), id, retornarEm),
@@ -90,10 +94,10 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     listarDocumentosCotacao: async (id) => listarDocumentosCotacao(db(), id),
     abrirSinistro: async (d) => abrirSinistro(db(), d, hojeISO()),
     mudarSituacaoSinistro: async (id, situacao) => mudarSituacaoSinistro(db(), id, situacao, hojeISO()),
-    listarSinistros: async () => listarSinistros(db()),
+    listarSinistros: async (f) => listarSinistros(db(), limparFiltro(f)),
     listarSinistrosDoContrato: async (contratoId) => listarSinistrosDoContrato(db(), contratoId),
     listarDocumentosSinistro: async (id) => listarDocumentosSinistro(db(), id),
-    listarCancelados: async () => listarCancelados(db()),
+    listarCancelados: async (f) => listarCancelados(db(), limparFiltro(f)),
     listarBeneficiarios: async (contratoId) => listarBeneficiarios(db(), contratoId),
     adicionarBeneficiario: async (contratoId, b) => adicionarBeneficiario(db(), contratoId, b, hojeISO()),
     darSaidaBeneficiario: async (id, data) => darSaidaBeneficiario(db(), id, data),

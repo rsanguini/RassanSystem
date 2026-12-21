@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   diasParaVencer, faixaVencimento, ordenarRenovacoes, filtrarRenovacoes,
-  separarConcluidos, nomePastaSegura, nomeArquivoPdf, nomeUnico, somarUmAno, somarDias
+  separarConcluidos, nomePastaSegura, nomeArquivoPdf, nomeUnico, somarUmAno, somarDias,
+  proximoAniversario, textoDias, contemTexto
 } from '@/shared/dominio'
 import type { ItemRenovacao } from '@/shared/tipos'
 
@@ -154,5 +155,54 @@ describe('somarDias', () => {
     expect(somarDias('2100-02-28', 1)).toBe('2100-03-01') // 2100 não é bissexto
     expect(somarDias('2026-03-01', -1)).toBe('2026-02-28')
     expect(somarDias('2026-12-20', 0)).toBe('2026-12-20')
+  })
+})
+
+describe('proximoAniversario', () => {
+  it('mesmo dia ainda conta (hoje é o aniversário)', () => {
+    expect(proximoAniversario('2024-03-15', '2026-03-15')).toBe('2026-03-15')
+  })
+  it('já passou neste ano: vai para o ano seguinte', () => {
+    expect(proximoAniversario('2024-03-15', '2026-03-16')).toBe('2027-03-15')
+  })
+  it('vira o ano: de dezembro para janeiro', () => {
+    expect(proximoAniversario('2020-01-10', '2026-12-20')).toBe('2027-01-10')
+  })
+  it('29/02: cai em 28/02 nos anos que não são bissextos e volta a 29/02 no bissexto', () => {
+    expect(proximoAniversario('2024-02-29', '2026-01-10')).toBe('2026-02-28')
+    expect(proximoAniversario('2024-02-29', '2027-03-01')).toBe('2028-02-29')
+    expect(proximoAniversario('2024-02-29', '2028-02-29')).toBe('2028-02-29')
+    expect(proximoAniversario('2024-02-29', '2028-03-01')).toBe('2029-02-28')
+  })
+  it('nunca devolve data antes da data base', () => {
+    expect(proximoAniversario('2030-05-01', '2026-01-01')).toBe('2030-05-01')
+  })
+})
+
+describe('textoDias e contemTexto', () => {
+  it('textoDias descreve vencido, hoje e futuro', () => {
+    expect(textoDias('2026-12-19', '2026-12-20')).toBe('vencido há 1 dia')
+    expect(textoDias('2026-12-10', '2026-12-20')).toBe('vencido há 10 dias')
+    expect(textoDias('2026-12-20', '2026-12-20')).toBe('vence hoje')
+    expect(textoDias('2026-12-21', '2026-12-20')).toBe('em 1 dia')
+    expect(textoDias('2027-01-20', '2026-12-20')).toBe('em 31 dias')
+  })
+  it('contemTexto ignora acento, caixa e espaços repetidos; consulta vazia casa tudo', () => {
+    expect(contemTexto('José  da Conceição', 'jose da conc')).toBe(true)
+    expect(contemTexto('JOÃO', 'joao')).toBe(true)
+    expect(contemTexto('Ana', 'bia')).toBe(false)
+    expect(contemTexto(null, 'a')).toBe(false)
+    expect(contemTexto('Ana', '  ')).toBe(true)
+    expect(contemTexto(null, '')).toBe(true)
+  })
+})
+
+describe('filtrarRenovacoes: sem_resposta', () => {
+  it('sem_resposta = sem contato + aguardando cliente', () => {
+    const itens = [
+      item({ contratoId: 1, situacao: 'sem_contato' }), item({ contratoId: 2, situacao: 'aguardando_cliente' }),
+      item({ contratoId: 3, situacao: 'em_negociacao' }), item({ contratoId: 4, situacao: 'renovado' })
+    ]
+    expect(filtrarRenovacoes(itens, { situacao: 'sem_resposta' }).map((i) => i.contratoId)).toEqual([1, 2])
   })
 })
