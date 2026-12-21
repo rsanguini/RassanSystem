@@ -3,7 +3,7 @@ import logo from './assets/logo-branca.png'
 import { BuscaRapida } from './componentes/BuscaRapida'
 import { ITENS_MENU, Menu, type ItemMenu } from './componentes/Menu'
 import {
-  definirFiltros, PADRAO_COTACOES, PADRAO_RENOVACOES, PADRAO_SAUDE, PADRAO_SINISTROS, PADRAO_CLIENTES
+  definirFiltros, PADRAO_CANCELAMENTOS, PADRAO_COTACOES, PADRAO_RENOVACOES, PADRAO_SAUDE, PADRAO_SINISTROS, PADRAO_CLIENTES
 } from './filtros'
 import type { IdSecaoAtencao } from '@/shared/tipos'
 import { Cancelamentos } from './telas/Cancelamentos'
@@ -30,12 +30,15 @@ function Shell() {
   const [clienteAberto, setClienteAberto] = useState<number | null>(null)
   // contrato a destacar na ficha (vindo de Planos de saúde)
   const [contratoAberto, setContratoAberto] = useState<number | null>(null)
-  const ir = (item: ItemMenu) => { setAtual(item); setVersao((v) => v + 1) }
+  // atalho do Início "+ Registrar …": a tela abre com o painel de registro aberto
+  const [registrar, setRegistrar] = useState(false)
+  const ir = (item: ItemMenu, comRegistro = false) => { setRegistrar(comRegistro); setAtual(item); setVersao((v) => v + 1) }
   const abrirCliente = (id: number, contratoId: number | null = null) => { setClienteAberto(id); setContratoAberto(contratoId); ir('clientes') }
   /** Início → tela com o filtro pronto ("Ver todos"). O filtro é gravado por inteiro, sem sobras de buscas anteriores. */
   const verTodos = (secao: IdSecaoAtencao) => {
     setClienteAberto(null)
     if (secao === 'sinistros') { definirFiltros('sinistros', { ...PADRAO_SINISTROS, situacao: 'andamento' }); ir('sinistros') }
+    else if (secao === 'cancelamentos') { definirFiltros('cancelamentos', { ...PADRAO_CANCELAMENTOS }); ir('cancelamentos') }
     else if (secao === 'vencidos') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'vencido', situacao: 'sem_resposta' }); ir('renovacoes') }
     else if (secao === 'ate30') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'ate30' }); ir('renovacoes') }
     else if (secao === 'de31a60') { definirFiltros('renovacoes', { ...PADRAO_RENOVACOES, faixa: 'de31a60' }); ir('renovacoes') }
@@ -84,21 +87,22 @@ function Shell() {
               aoAbrirCotacoes={() => ir('cotacoes')}
               aoAbrirConfiguracoes={() => ir('config')}
               aoNovoOrcamento={() => ir('novo')}
+              aoRegistrar={(tela) => { setClienteAberto(null); ir(tela, true) }}
             />
           ) : atual === 'saude' ? (
             <PlanosSaude aoAbrirCliente={abrirCliente} />
           ) : atual === 'novo' ? (
             <NovoOrcamento aoAbrirCliente={abrirCliente} />
           ) : atual === 'renovacoes' ? (
-            <Renovacoes aoAbrirCliente={abrirCliente} />
+            <Renovacoes aoAbrirCliente={abrirCliente} registrarAberto={registrar} />
           ) : atual === 'clientes' ? (
             <Clientes abrirId={clienteAberto} focoContratoId={contratoAberto} />
           ) : atual === 'cotacoes' ? (
-            <Cotacoes />
+            <Cotacoes registrarAberto={registrar} />
           ) : atual === 'sinistros' ? (
-            <Sinistros aoAbrirCliente={abrirCliente} />
+            <Sinistros aoAbrirCliente={abrirCliente} registrarAberto={registrar} />
           ) : atual === 'cancelamentos' ? (
-            <Cancelamentos aoAbrirCliente={abrirCliente} />
+            <Cancelamentos aoAbrirCliente={abrirCliente} registrarAberto={registrar} />
           ) : atual === 'lixeira' ? (
             <Lixeira />
           ) : atual === 'importar' ? (

@@ -2,26 +2,31 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { dataBR } from '@/shared/data'
 import { DIAS_RETORNO_PADRAO, somarDias } from '@/shared/dominio'
 import {
-  ETAPAS, ORIGENS_COTACAO, PRODUTOS, type Documento, type Etapa, type ItemCotacao, type OrigemCotacao,
-  type Produto, type ResumoCliente
+  ORIGENS_COTACAO, PRODUTOS, type Documento, type Etapa, type ItemCotacao, type PdfEscolhido, type Produto, type ResultadoRegistro
 } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
 import { Confirmar } from '../componentes/Confirmar'
 import { FormAnexarPdf, nomeDoArquivo } from '../componentes/FormAnexarPdf'
-import { FormContrato, limparErro } from '../componentes/FormContrato'
+import { limparErro } from '../componentes/FormContrato'
 import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
+import {
+  CamposContratoFechado, contarPdfs, contratoFechadoInicial, EscolherPdfs, lerContratoFechado, type EstadoContratoFechado
+} from '../componentes/Registro'
 import { filtroCotacoes, ouNada, PADRAO_COTACOES, useFiltros, useSeguradoras } from '../filtros'
 import { useHoje } from '../useHoje'
+import { NovoOrcamento } from './NovoOrcamento'
 
-/** Em "Fechada" e "Perdida" só as mais recentes aparecem de início. */
+/** Em "Fechadas" e "Perdidas" só as mais recentes aparecem de início. */
 export const LIMITE_ENCERRADAS = 30
 
-const COLUNAS: Etapa[] = ['nova', 'enviada', 'aguardando', 'fechada', 'perdida']
+/** Três colunas: "Em aberto" junta nova (dados antigos), enviada e aguardando: a cotação já foi mandada ao cliente. */
+type Coluna = 'aberta' | 'fechada' | 'perdida'
+const COLUNAS: { id: Coluna; nome: string; etapas: Etapa[] }[] = [
+  { id: 'aberta', nome: 'Em aberto', etapas: ['nova', 'enviada', 'aguardando'] },
+  { id: 'fechada', nome: 'Fechadas', etapas: ['fechada'] },
+  { id: 'perdida', nome: 'Perdidas', etapas: ['perdida'] }
+]
 const ABERTAS: Etapa[] = ['nova', 'enviada', 'aguardando']
-const PROXIMA: Partial<Record<Etapa, { etapa: Etapa; rotulo: string }>> = {
-  nova: { etapa: 'enviada', rotulo: 'Marcar como enviada' },
-  enviada: { etapa: 'aguardando', rotulo: 'Marcar como aguardando' }
-}
 const rotuloProduto = (p: Produto) => PRODUTOS.find((x) => x.id === p)?.rotulo ?? p
 
 const campo: CSSProperties = { height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff', width: '100%', boxSizing: 'border-box' }
@@ -30,20 +35,25 @@ const botaoCartao: CSSProperties = { minHeight: 44, fontSize: 15, padding: '0 12
 const linkPdf: CSSProperties = { background: 'none', border: 0, padding: '0 4px', minHeight: 44, fontSize: 15, fontWeight: 600, color: '#004182', cursor: 'pointer', textDecoration: 'underline', fontFamily: 'inherit', textAlign: 'left', wordBreak: 'break-all' }
 
 type Dialogo =
-  | { tipo: 'nova' }
   | { tipo: 'perdida'; item: ItemCotacao }
   | { tipo: 'fechar'; item: ItemCotacao }
   | { tipo: 'pdf'; item: ItemCotacao }
   | { tipo: 'retorno'; item: ItemCotacao }
 
-export function Cotacoes() {
+export interface CotacoesProps {
+  /** abre já com o painel "Registrar cotação" (atalho do Início) */
+  registrarAberto?: boolean
+}
+
+export function Cotacoes({ registrarAberto = false }: CotacoesProps = {}) {
   const hoje = useHoje()
+  const [registrando, setRegistrando] = useState(registrarAberto)
   const [itens, setItens] = useState<ItemCotacao[] | null>(null)
   const [recarga, setRecarga] = useState(0)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [dialogo, setDialogo] = useState<Dialogo | null>(null)
-  const [todas, setTodas] = useState<Partial<Record<Etapa, boolean>>>({})
+  const [todas, setTodas] = useState<Partial<Record<Coluna, boolean>>>({})
   const pedido = useRef(0)
   const [f, mudar, limpar] = useFiltros('cotacoes', PADRAO_COTACOES)
   const seguradoras = useSeguradoras()
@@ -64,18 +74,6 @@ export function Cotacoes() {
       .catch(() => meu === pedido.current && setErro('Não foi possível carregar as cotações.'))
   }, [hoje, recarga, f])
 
-  async function avancar(it: ItemCotacao, etapa: Etapa) {
-    setErro('')
-    setAviso('')
-    try {
-      await window.api.mudarEtapaCotacao(it.id, etapa)
-      recarregar()
-    } catch (e) {
-      setErro(limparErro(e, 'Não foi possível mudar a etapa.'))
-      recarregar()
-    }
-  }
-
   const fechar = () => setDialogo(null)
   const lista = itens ?? []
 
@@ -83,10 +81,13 @@ export function Cotacoes() {
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}>
         <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5, flex: '1 1 360px' }}>
-          Para vender algo novo. A cotação é feita no Agger; aqui você acompanha o pedido e guarda os PDFs.
+          A cotação é feita no Agger e enviada ao cliente; aqui você registra e acompanha a resposta: fechou ou perdeu.
         </p>
-        <Botao onClick={() => { setAviso(''); setDialogo({ tipo: 'nova' }) }}>Nova cotação</Botao>
+        {!registrando && (
+          <Botao onClick={() => { setAviso(''); setRegistrando(true) }} style={{ minHeight: 48, padding: '0 24px' }}>+ Registrar cotação</Botao>
+        )}
       </div>
+      {registrando && <NovoOrcamento aoRegistrar={recarregar} aoFechar={() => setRegistrando(false)} />}
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
       {aviso && <p role="status" style={{ margin: 0, color: '#1F6B3A', fontWeight: 600 }}>{aviso}</p>}
 
@@ -96,7 +97,7 @@ export function Cotacoes() {
         texto={f.texto}
         aoMudarTexto={(texto) => mudar({ texto })}
         seletores={[
-          { id: 'etapa', rotulo: 'Etapa', valor: f.etapa, opcoes: COLUNAS.map((e) => ({ valor: e, rotulo: ETAPAS[e] })), aoMudar: (v) => mudar({ etapa: v as typeof f.etapa }) },
+          { id: 'etapa', rotulo: 'Situação', valor: f.etapa, opcoes: COLUNAS.map((c) => ({ valor: c.id, rotulo: c.nome })), aoMudar: (v) => mudar({ etapa: v as typeof f.etapa }) },
           { id: 'produto', rotulo: 'Produto', valor: f.produto, opcoes: PRODUTOS.map((p) => ({ valor: p.id, rotulo: p.rotulo })), aoMudar: (v) => mudar({ produto: v as typeof f.produto }) },
           { id: 'origem', rotulo: 'Origem', valor: f.origem, opcoes: Object.entries(ORIGENS_COTACAO).map(([valor, rotulo]) => ({ valor, rotulo })), aoMudar: (v) => mudar({ origem: v as typeof f.origem }) },
           { id: 'seguradora', rotulo: 'Seguradora', valor: f.seguradora, opcoes: seguradoras.map((x) => ({ valor: x, rotulo: x })), aoMudar: (seguradora) => mudar({ seguradora }) },
@@ -111,15 +112,14 @@ export function Cotacoes() {
       )}
 
       <div style={{ display: 'flex', gap: 16, overflowX: 'auto', paddingBottom: 8, alignItems: 'flex-start' }}>
-        {COLUNAS.filter((e) => !f.etapa || e === f.etapa).map((etapa) => {
-          const daColuna = lista.filter((i) => i.etapa === etapa)
-          const encerrada = !ABERTAS.includes(etapa)
-          const verTodas = todas[etapa] === true
+        {COLUNAS.filter((c) => !f.etapa || c.id === f.etapa || c.etapas.includes(f.etapa as Etapa)).map(({ id: coluna, nome, etapas }) => {
+          const daColuna = lista.filter((i) => etapas.includes(i.etapa))
+          const encerrada = coluna !== 'aberta'
+          const verTodas = todas[coluna] === true
           const visiveis = encerrada && !verTodas ? daColuna.slice(0, LIMITE_ENCERRADAS) : daColuna
-          const nome = ETAPAS[etapa]
           return (
             <section
-              key={etapa}
+              key={coluna}
               aria-label={`Coluna ${nome}`}
               style={{ flex: '1 0 270px', background: '#EDE8E0', borderRadius: 14, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
             >
@@ -135,7 +135,6 @@ export function Cotacoes() {
                   key={it.id}
                   item={it}
                   recarga={recarga}
-                  aoAvancar={(e) => void avancar(it, e)}
                   aoAbrir={(tipo) => { setAviso(''); setDialogo({ tipo, item: it }) }}
                   aoErro={setErro}
                 />
@@ -143,8 +142,8 @@ export function Cotacoes() {
               {encerrada && daColuna.length > LIMITE_ENCERRADAS && (
                 <button
                   type="button"
-                  aria-label={verTodas ? `Mostrar só as mais recentes (${nome.toLowerCase()}s)` : `Ver todas as ${nome.toLowerCase()}s (${daColuna.length})`}
-                  onClick={() => setTodas((t) => ({ ...t, [etapa]: !verTodas }))}
+                  aria-label={verTodas ? `Mostrar só as mais recentes (${nome.toLowerCase()})` : `Ver todas as ${nome.toLowerCase()} (${daColuna.length})`}
+                  onClick={() => setTodas((t) => ({ ...t, [coluna]: !verTodas }))}
                   style={{ background: 'none', border: 0, color: '#004182', fontSize: 15, fontWeight: 600, minHeight: 44, cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}
                 >
                   {verTodas ? 'Mostrar menos' : `Ver todas (${daColuna.length})`}
@@ -155,9 +154,6 @@ export function Cotacoes() {
         })}
       </div>
 
-      {dialogo?.tipo === 'nova' && (
-        <NovaCotacao hoje={hoje} aoFechar={fechar} aoCriar={() => { fechar(); recarregar() }} />
-      )}
       {dialogo?.tipo === 'perdida' && (
         <MarcarPerdida item={dialogo.item} aoFechar={fechar} aoConfirmar={() => { fechar(); recarregar() }} />
       )}
@@ -165,23 +161,17 @@ export function Cotacoes() {
         <AlterarRetorno item={dialogo.item} hoje={hoje} aoFechar={fechar} aoSalvar={() => { fechar(); recarregar() }} />
       )}
       {dialogo?.tipo === 'fechar' && (
-        <Modal rotulo={`Fechar cotação de ${dialogo.item.clienteNome}`} aoFechar={fechar}>
-          <h2 style={{ margin: 0, fontSize: 22, color: '#004182' }}>Fechar cotação de {dialogo.item.clienteNome}</h2>
-          <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
-            Cadastre o contrato fechado. Os PDFs da cotação passam a aparecer nele.
-          </p>
-          <FormContrato
-            clienteId={dialogo.item.clienteId}
-            produtoInicial={dialogo.item.produto}
-            produtoFixo
-            titulo={`Fechar cotação de ${dialogo.item.clienteNome}`}
-            enviar={(d) => window.api.fecharCotacao(dialogo.item.id, d)}
-            aoSalvar={() => {
-              setAviso(`Contrato criado para ${dialogo.item.clienteNome}. A cotação está em "Fechada".`)
+        <Modal rotulo={`Fechou: cotação de ${dialogo.item.clienteNome}`} aoFechar={fechar}>
+          <FormFechou
+            item={dialogo.item}
+            hoje={hoje}
+            aoCancelar={fechar}
+            aoSalvar={(r) => {
+              const extra = r.falhas.length ? ` ${r.falhas.length === 1 ? '1 PDF não foi anexado' : `${r.falhas.length} PDFs não foram anexados`}: ${r.falhas.map((x) => `${x.nome} (${x.motivo})`).join('; ')}.` : ''
+              setAviso(`Registrado: ${dialogo.item.clienteNome} fechou ${rotuloProduto(dialogo.item.produto)} · contrato criado · ${contarPdfs(r.anexados)}.${extra}`)
               fechar()
               recarregar()
             }}
-            aoCancelar={fechar}
           />
         </Modal>
       )}
@@ -200,16 +190,14 @@ export function Cotacoes() {
   )
 }
 
-function Cartao({ item, recarga, aoAvancar, aoAbrir, aoErro }: {
+function Cartao({ item, recarga, aoAbrir, aoErro }: {
   item: ItemCotacao
   recarga: number
-  aoAvancar: (etapa: Etapa) => void
   aoAbrir: (tipo: 'perdida' | 'fechar' | 'pdf' | 'retorno') => void
   aoErro: (msg: string) => void
 }) {
   const [docs, setDocs] = useState<Documento[]>([])
   const aberta = ABERTAS.includes(item.etapa)
-  const proxima = PROXIMA[item.etapa]
   const nome = item.clienteNome
   const quem = `${nome}, ${rotuloProduto(item.produto)}`
 
@@ -266,14 +254,11 @@ function Cartao({ item, recarga, aoAvancar, aoAbrir, aoErro }: {
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
-        {aberta && proxima && (
-          <Botao aria-label={`${proxima.rotulo} — ${quem}`} style={botaoCartao} onClick={() => aoAvancar(proxima.etapa)}>{proxima.rotulo}</Botao>
-        )}
         {aberta && (
-          <Botao variante="secundario" aria-label={`Fechar cotação — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('fechar')}>Fechar cotação</Botao>
-        )}
-        {aberta && (
-          <Botao variante="secundario" aria-label={`Marcar como perdida — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('perdida')}>Perdida</Botao>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Botao aria-label={`Fechou — ${quem}`} style={{ ...botaoCartao, flex: 1, background: '#1E6B3A', borderColor: '#1E6B3A' }} onClick={() => aoAbrir('fechar')}>Fechou</Botao>
+            <Botao variante="perigo" aria-label={`Perdeu — ${quem}`} style={{ ...botaoCartao, flex: 1 }} onClick={() => aoAbrir('perdida')}>Perdeu</Botao>
+          </div>
         )}
         {aberta && (
           <Botao variante="secundario" aria-label={`Alterar retorno — ${quem}`} style={botaoCartao} onClick={() => aoAbrir('retorno')}>Alterar retorno</Botao>
@@ -335,9 +320,9 @@ function MarcarPerdida({ item, aoFechar, aoConfirmar }: { item: ItemCotacao; aoF
   return (
     <Confirmar
       aberto
-      titulo="Marcar como perdida?"
-      mensagem={`A cotação de ${item.clienteNome} (${rotuloProduto(item.produto)}) vai para "Perdida" e não volta para o quadro.`}
-      rotuloConfirmar="Sim, marcar como perdida"
+      titulo="Perdeu esta cotação?"
+      mensagem={`A cotação de ${item.clienteNome} (${rotuloProduto(item.produto)}) vai para "Perdidas" e não volta para "Em aberto".`}
+      rotuloConfirmar="Sim, perdeu"
       confirmarDesabilitado={!motivo.trim() || salvando}
       aoConfirmar={() => void confirmar()}
       aoCancelar={aoFechar}
@@ -389,89 +374,53 @@ function AlterarRetorno({ item, hoje, aoFechar, aoSalvar }: { item: ItemCotacao;
   )
 }
 
-function NovaCotacao({ hoje, aoFechar, aoCriar }: { hoje: string; aoFechar: () => void; aoCriar: () => void }) {
-  const [texto, setTexto] = useState('')
-  const [achados, setAchados] = useState<ResumoCliente[]>([])
-  const [cliente, setCliente] = useState<ResumoCliente | null>(null)
-  const [produto, setProduto] = useState<Produto>('automovel')
-  const [origem, setOrigem] = useState<OrigemCotacao>('whatsapp')
-  const [retorno, setRetorno] = useState(somarDias(hoje, DIAS_RETORNO_PADRAO))
+/** "Fechou": dados do contrato + PDF (obrigatório se a cotação ainda não tem PDF). Cria o contrato e liga os PDFs. */
+function FormFechou({ item, hoje, aoCancelar, aoSalvar }: { item: ItemCotacao; hoje: string; aoCancelar: () => void; aoSalvar: (r: ResultadoRegistro) => void }) {
+  const [estado, setEstado] = useState<EstadoContratoFechado>(() => contratoFechadoInicial(hoje))
+  const [arquivos, setArquivos] = useState<PdfEscolhido[]>([])
+  const [temPdf, setTemPdf] = useState(false)
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
-  const pedido = useRef(0)
 
   useEffect(() => {
-    const t = texto.trim()
-    if (!t) { setAchados([]); return }
-    const meu = ++pedido.current
-    window.api
-      .listarClientes({ texto: t }, hoje)
-      .then((r) => meu === pedido.current && setAchados(r.slice(0, 8)))
-      .catch(() => meu === pedido.current && setErro('Não foi possível buscar clientes.'))
-  }, [texto, hoje])
+    let ativo = true
+    window.api.listarDocumentosCotacao(item.id).then((d) => ativo && setTemPdf(d.length > 0)).catch(() => undefined)
+    return () => { ativo = false }
+  }, [item.id])
 
-  async function criar() {
-    if (!cliente) return
+  async function salvar() {
     setErro('')
+    const { problemas, dados } = lerContratoFechado(estado, item.produto)
+    if (problemas.length) return setErro(problemas.join(' '))
+    if (!temPdf && arquivos.length === 0) return setErro('Cotação fechada: anexe o PDF.')
     setSalvando(true)
     try {
-      await window.api.criarCotacao({ clienteId: cliente.id, produto, origem, ...(retorno ? { retornarEm: retorno } : {}) })
-      aoCriar()
+      aoSalvar(await window.api.concluirCotacao(item.id, { contrato: dados, pdfs: arquivos.map((a) => a.token) }, hoje))
     } catch (e) {
-      setErro(limparErro(e, 'Não foi possível criar a cotação.'))
+      setErro(limparErro(e, 'Não foi possível registrar o fechamento.'))
       setSalvando(false)
     }
   }
 
   return (
-    <Confirmar
-      aberto
-      titulo="Nova cotação"
-      mensagem="Registre o pedido. A cotação em si é feita no Agger."
-      rotuloConfirmar="Criar cotação"
-      varianteConfirmar="primario"
-      confirmarDesabilitado={!cliente || salvando}
-      aoConfirmar={() => void criar()}
-      aoCancelar={aoFechar}
+    <form
+      noValidate
+      aria-label={`Fechou: cotação de ${item.clienteNome}`}
+      onSubmit={(e) => { e.preventDefault(); void salvar() }}
+      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void salvar() } }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: '55vh', overflowY: 'auto' }}>
-        {cliente ? (
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 16 }}>Cliente: <strong>{cliente.nome}</strong></span>
-            <Botao variante="secundario" onClick={() => setCliente(null)}>Trocar cliente</Botao>
-          </div>
-        ) : (
-          <>
-            <label style={rotuloCampo}>
-              Buscar cliente
-              <input data-foco-inicial value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nome, telefone ou CPF/CNPJ" style={campo} />
-            </label>
-            {achados.map((c) => (
-              <Botao key={c.id} variante="secundario" aria-label={`Escolher ${c.nome}`} style={{ textAlign: 'left' }} onClick={() => setCliente(c)}>
-                {c.nome}
-              </Botao>
-            ))}
-            {texto.trim() && achados.length === 0 && <p style={{ margin: 0, fontSize: 15, color: '#5B6672' }}>Nenhum cliente encontrado. Cadastre o cliente primeiro.</p>}
-          </>
-        )}
-        <label style={rotuloCampo}>
-          Produto
-          <select value={produto} onChange={(e) => setProduto(e.target.value as Produto)} style={campo}>
-            {PRODUTOS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
-          </select>
-        </label>
-        <label style={rotuloCampo}>
-          Origem
-          <select value={origem} onChange={(e) => setOrigem(e.target.value as OrigemCotacao)} style={campo}>
-            {(Object.keys(ORIGENS_COTACAO) as OrigemCotacao[]).map((o) => <option key={o} value={o}>{ORIGENS_COTACAO[o]}</option>)}
-          </select>
-        </label>
-        <label style={rotuloCampo}>
-          Retornar em
-          <input type="date" value={retorno} onChange={(e) => setRetorno(e.target.value)} style={campo} />
-        </label>
-        {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontSize: 15, fontWeight: 600 }}>{erro}</p>}
+      <h2 style={{ margin: 0, fontSize: 22, color: '#004182' }}>Fechou: {item.clienteNome} · {rotuloProduto(item.produto)}</h2>
+      <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
+        O contrato é criado e a cotação vai para "Fechadas". O PDF fica na pasta do cliente.
+      </p>
+      <CamposContratoFechado produto={item.produto} estado={estado} aoMudar={setEstado} />
+      <EscolherPdfs arquivos={arquivos} aoMudar={setArquivos} aoErro={setErro} rotulo={temPdf ? 'Anexar mais PDFs (opcional)' : 'Anexar PDF da cotação fechada'} />
+      {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontSize: 15, fontWeight: 600 }}>{erro}</p>}
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <Botao type="submit" disabled={salvando} style={{ minHeight: 48 }}>Registrar fechamento</Botao>
+        <Botao variante="secundario" onClick={aoCancelar} style={{ minHeight: 48 }}>Cancelar</Botao>
       </div>
-    </Confirmar>
+    </form>
   )
 }

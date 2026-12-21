@@ -3,7 +3,16 @@ import { basename } from 'node:path'
 import type { Db } from './banco'
 import { exigirHoje } from './guardas'
 import { criarOrcamentoRapido, sugerirClientes } from './orcamentoRapido'
-import type { NovoOrcamentoRapido, PdfEscolhido, ResultadoOrcamentoRapido, ResultadoSugestoes } from '@/shared/tipos'
+import {
+  concluirCotacao, concluirRenovacao, confirmarCancelamento, desistirCancelamento, listarPedidosCancelamento, registrarCancelamento,
+  registrarCotacao, registrarRenovacao, registrarSinistro
+} from './registro'
+import { limparFiltro } from './guardas'
+import type {
+  ConclusaoRenovacao, DadosContratoFechado, FiltroCancelados, ItemPedidoCancelamento, NovoOrcamentoRapido, PdfEscolhido,
+  RegistroCancelamento, RegistroCotacao, RegistroRenovacao, RegistroSinistro, ResultadoOrcamentoRapido, ResultadoRegistro,
+  ResultadoSugestoes
+} from '@/shared/tipos'
 
 const MAX_CODIGOS = 500
 
@@ -22,6 +31,23 @@ export interface OpcoesServicoOrcamento {
  */
 export function criarServicoOrcamento(o: OpcoesServicoOrcamento) {
   const codigos = new Map<string, string>()
+
+  /** Códigos (opcionais) → caminhos. Lista que não é de textos vira vazia; código desconhecido recusa tudo. */
+  function caminhosDe(pdfs: unknown): { fichas: string[]; caminhos: string[] } {
+    const fichas = Array.isArray(pdfs) ? pdfs.filter((t): t is string => typeof t === 'string' && t !== '') : []
+    const caminhos = fichas.map((t) => codigos.get(t))
+    if (caminhos.some((c) => c === undefined)) throw new Error('Escolha os PDFs de novo.')
+    return { fichas, caminhos: caminhos as string[] }
+  }
+  /** Registro com PDFs: troca códigos por caminhos e só gasta os códigos se o registro foi gravado. */
+  async function comPdfs<T extends object>(d: T, hoje: unknown, gravar: (d: T & { pdfs: string[] }, dia: string) => Promise<ResultadoRegistro>) {
+    o.exigirAberto()
+    const dia = exigirHoje(hoje)
+    const { fichas, caminhos } = caminhosDe(d && typeof d === 'object' ? (d as { pdfs?: unknown }).pdfs : undefined)
+    const r = await gravar({ ...d, pdfs: caminhos }, dia)
+    for (const t of fichas) codigos.delete(t)
+    return r
+  }
 
   return {
     escolherPdfs: async (): Promise<PdfEscolhido[]> => {
@@ -52,6 +78,42 @@ export function criarServicoOrcamento(o: OpcoesServicoOrcamento) {
       const r = await criarOrcamentoRapido(o.db(), o.raizClientes, { ...d, pdfs: caminhos as string[] }, dia)
       for (const t of fichas) codigos.delete(t) // cotação gravada: códigos gastos (uso único)
       return r
+    },
+
+    // ---- Registro rápido (já feito ou em aberto). Todos recusam antes de entrar e conferem o "hoje" do renderer. ----
+    registrarCotacao: (d: RegistroCotacao, hoje: string): Promise<ResultadoRegistro> =>
+      comPdfs(d, hoje, (x, dia) => registrarCotacao(o.db(), o.raizClientes, x, dia)),
+
+    concluirCotacao: (id: number, d: { contrato: DadosContratoFechado; pdfs?: string[] }, hoje: string): Promise<ResultadoRegistro> =>
+      comPdfs(d, hoje, (x, dia) => concluirCotacao(o.db(), o.raizClientes, id, x, dia)),
+
+    registrarRenovacao: (d: RegistroRenovacao, hoje: string): Promise<ResultadoRegistro> =>
+      comPdfs(d, hoje, (x, dia) => registrarRenovacao(o.db(), o.raizClientes, x as RegistroRenovacao, dia)),
+
+    concluirRenovacao: (contratoId: number, d: ConclusaoRenovacao, hoje: string): Promise<ResultadoRegistro> =>
+      comPdfs(d, hoje, (x, dia) => concluirRenovacao(o.db(), o.raizClientes, contratoId, x as ConclusaoRenovacao, dia)),
+
+    registrarSinistro: (d: RegistroSinistro, hoje: string): Promise<ResultadoRegistro> =>
+      comPdfs(d, hoje, (x, dia) => registrarSinistro(o.db(), o.raizClientes, x, dia)),
+
+    registrarCancelamento: async (d: RegistroCancelamento, hoje: string): Promise<ResultadoRegistro> => {
+      o.exigirAberto()
+      return registrarCancelamento(o.db(), d, exigirHoje(hoje))
+    },
+
+    confirmarCancelamento: async (contratoId: number, data: string, motivo: string | undefined, hoje: string): Promise<void> => {
+      o.exigirAberto()
+      confirmarCancelamento(o.db(), contratoId, data, motivo, exigirHoje(hoje))
+    },
+
+    desistirCancelamento: async (contratoId: number, hoje: string): Promise<void> => {
+      o.exigirAberto()
+      desistirCancelamento(o.db(), contratoId, exigirHoje(hoje))
+    },
+
+    listarPedidosCancelamento: async (filtro?: FiltroCancelados): Promise<ItemPedidoCancelamento[]> => {
+      o.exigirAberto()
+      return listarPedidosCancelamento(o.db(), limparFiltro(filtro))
     }
   }
 }

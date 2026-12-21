@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { dataBR } from '@/shared/data'
-import { PRODUTOS, type ItemCancelado } from '@/shared/tipos'
+import { PRODUTOS, type ItemCancelado, type ItemPedidoCancelamento } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
+import { Confirmar } from '../componentes/Confirmar'
+import { RegistrarCancelamento } from '../componentes/RegistrarCancelamento'
+import { useHoje } from '../useHoje'
 import { limparErro } from '../componentes/FormContrato'
 import { BarraFiltros, SemResultados } from '../componentes/BarraFiltros'
 import { filtroCancelamentos, ouNada, PADRAO_CANCELAMENTOS, useFiltros } from '../filtros'
@@ -20,10 +23,19 @@ const SELO = {
 export interface CancelamentosProps {
   /** abre a ficha do cliente (o nome vira botão quando existe) */
   aoAbrirCliente?: (clienteId: number) => void
+  /** abre já com o painel "Registrar cancelamento" (atalho do Início) */
+  registrarAberto?: boolean
 }
 
-export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
+type Acao = { tipo: 'confirmar' | 'desistir'; item: ItemPedidoCancelamento }
+
+export function Cancelamentos({ aoAbrirCliente, registrarAberto = false }: CancelamentosProps) {
+  const hoje = useHoje()
   const [itens, setItens] = useState<ItemCancelado[] | null>(null)
+  const [pedidos, setPedidos] = useState<ItemPedidoCancelamento[] | null>(null)
+  const [registrando, setRegistrando] = useState(registrarAberto)
+  const [acao, setAcao] = useState<Acao | null>(null)
+  const [aviso, setAviso] = useState('')
   const [erro, setErro] = useState('')
   const pedido = useRef(0)
   const [f, alterar, limpar] = useFiltros('cancelamentos', PADRAO_CANCELAMENTOS)
@@ -31,12 +43,20 @@ export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
 
   function carregar() {
     const meu = ++pedido.current
+    const filtro = ouNada(filtroCancelamentos(f)) ? [filtroCancelamentos(f)] : []
     window.api
-      .listarCancelados(...(ouNada(filtroCancelamentos(f)) ? [filtroCancelamentos(f)] : []))
-      .then((r) => { if (meu === pedido.current) setItens(r) })
+      .listarCancelados(...filtro)
+      .then((r) => { if (meu === pedido.current) { setItens(r); setErro('') } })
       .catch(() => { if (meu === pedido.current) setErro('Não foi possível carregar os cancelamentos.') })
+    // pedidos em andamento: o filtro de tipo (Cancelado / Não renovou) não vale para eles
+    Promise.resolve()
+      .then(() => window.api.listarPedidosCancelamento(...filtro))
+      .then((r) => { if (meu === pedido.current) setPedidos(r) })
+      .catch(() => { if (meu === pedido.current) setPedidos([]) })
   }
   useEffect(carregar, [f.texto, f.tipo, f.produto])
+  // o filtro de tipo (Cancelado / Não renovou) esconde os pedidos em andamento
+  const pedidosVisiveis = f.tipo ? [] : pedidos ?? []
   useEffect(() => () => { pedido.current++ }, [])
 
   /** Reativar é fácil de desfazer (cancelar de novo), então não pede confirmação. */
@@ -54,9 +74,14 @@ export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
 
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
-        Seguros cancelados no meio da vigência e os que não foram renovados. Nada é apagado: o contrato continua no histórico e pode ser reativado.
-      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}>
+        <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5, flex: '1 1 360px' }}>
+          Pedidos esperando a seguradora, seguros cancelados e os que não foram renovados. Nada é apagado: o contrato continua no histórico e pode ser reativado.
+        </p>
+        {!registrando && <Botao onClick={() => setRegistrando(true)} style={{ minHeight: 48, padding: '0 24px' }}>+ Registrar cancelamento</Botao>}
+      </div>
+      {registrando && <RegistrarCancelamento aoRegistrar={carregar} aoFechar={() => setRegistrando(false)} />}
+      {aviso && <p role="status" style={{ margin: 0, color: '#1E6B3A', fontWeight: 700 }}>{aviso}</p>}
       <BarraFiltros
         rotuloBusca="Buscar em cancelamentos"
         placeholder="Nome do cliente"
@@ -71,6 +96,40 @@ export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
         total={itens && !erro ? itens.length : null}
       />
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
+
+      {pedidosVisiveis.length > 0 && (
+        <section aria-label="Pedidos em andamento" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#004182' }}>
+            Pedidos em andamento <span style={{ background: '#FCEFD3', color: '#7A4B00', borderRadius: 999, padding: '2px 10px', fontSize: 15 }}>{pedidosVisiveis.length}</span>
+          </h2>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {pedidosVisiveis.map((p) => {
+              const produto = rotuloProduto(p.produto)
+              return (
+                <li
+                  key={p.contratoId}
+                  aria-label={`Pedido de cancelamento: ${produto} de ${p.clienteNome}`}
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between', padding: 16, borderRadius: 14, background: '#fff', border: '1px solid #A88E71', borderLeft: '6px solid #A88E71' }}
+                >
+                  <div style={{ minWidth: 220, flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    {aoAbrirCliente
+                      ? <button type="button" aria-label={`Abrir ficha de ${p.clienteNome}`} onClick={() => aoAbrirCliente(p.clienteId)} style={{ ...linkCliente, alignSelf: 'flex-start' }}>{p.clienteNome}</button>
+                      : <strong style={{ fontSize: 16 }}>{p.clienteNome}</strong>}
+                    <span style={{ fontSize: 15, color: '#5B6672' }}>{produto} · {p.seguradora}</span>
+                    <span style={{ fontSize: 15 }}>Pedido em {dataBR(p.solicitadoEm)}{p.motivo ? ` · ${p.motivo}` : ''}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Botao variante="perigo" aria-label={`Confirmar cancelamento: ${produto} de ${p.clienteNome}`} style={{ minHeight: 48 }} onClick={() => { setAviso(''); setAcao({ tipo: 'confirmar', item: p }) }}>Confirmar cancelamento</Botao>
+                    <Botao variante="secundario" aria-label={`Desistir do pedido: ${produto} de ${p.clienteNome}`} style={{ minHeight: 48 }} onClick={() => { setAviso(''); setAcao({ tipo: 'desistir', item: p }) }}>Desistir do pedido</Botao>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      <h2 style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 800, color: '#004182' }}>Cancelados</h2>
       {itens && itens.length === 0 && !erro && (
         <SemResultados texto={f.texto} ativos={ativos} aoLimpar={limpar} vazio="Nenhum cancelamento ou seguro sem renovar." />
       )}
@@ -118,6 +177,69 @@ export function Cancelamentos({ aoAbrirCliente }: CancelamentosProps) {
           </table>
         </div>
       )}
+      {acao && (
+        <AcaoPedido
+          acao={acao}
+          hoje={hoje}
+          aoFechar={() => setAcao(null)}
+          aoFeito={(texto) => { setAcao(null); setAviso(texto); carregar() }}
+        />
+      )}
     </section>
+  )
+}
+
+/** Confirmar (data + motivo, já preenchido com o do pedido) ou desistir do pedido, sempre com confirmação. */
+function AcaoPedido({ acao, hoje, aoFechar, aoFeito }: { acao: Acao; hoje: string; aoFechar: () => void; aoFeito: (texto: string) => void }) {
+  const { item } = acao
+  const [data, setData] = useState(hoje)
+  const [motivo, setMotivo] = useState(item.motivo ?? '')
+  const [erro, setErro] = useState('')
+  const [salvando, setSalvando] = useState(false)
+  const quem = `${rotuloProduto(item.produto)} de ${item.clienteNome}`
+  async function ok() {
+    setErro('')
+    if (acao.tipo === 'confirmar' && !data) return setErro('Informe a data do cancelamento.')
+    setSalvando(true)
+    try {
+      if (acao.tipo === 'confirmar') {
+        await window.api.confirmarCancelamento(item.contratoId, data, motivo.trim() || undefined, hoje)
+        aoFeito(`Registrado: ${quem} cancelado em ${dataBR(data)}.`)
+      } else {
+        await window.api.desistirCancelamento(item.contratoId, hoje)
+        aoFeito(`Pedido retirado: ${quem} continua ativo.`)
+      }
+    } catch (e) {
+      setErro(limparErro(e, 'Não foi possível concluir.'))
+      setSalvando(false)
+    }
+  }
+  return (
+    <Confirmar
+      aberto
+      titulo={acao.tipo === 'confirmar' ? 'Confirmar o cancelamento?' : 'Desistir do pedido?'}
+      mensagem={acao.tipo === 'confirmar'
+        ? `A seguradora confirmou: ${quem} fica cancelado. O contrato não é apagado e pode ser reativado.`
+        : `${quem}: o pedido de cancelamento é retirado e o seguro continua ativo.`}
+      rotuloConfirmar={acao.tipo === 'confirmar' ? 'Sim, cancelar contrato' : 'Sim, desistir do pedido'}
+      varianteConfirmar={acao.tipo === 'confirmar' ? 'perigo' : 'primario'}
+      confirmarDesabilitado={salvando}
+      aoConfirmar={() => void ok()}
+      aoCancelar={aoFechar}
+    >
+      {acao.tipo === 'confirmar' && (
+        <>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15, fontWeight: 600 }}>
+            Data do cancelamento
+            <input type="date" data-foco-inicial value={data} onChange={(e) => setData(e.target.value)} style={{ height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit' }} />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15, fontWeight: 600 }}>
+            Motivo
+            <input value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit' }} />
+          </label>
+        </>
+      )}
+      {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontSize: 15, fontWeight: 600 }}>{erro}</p>}
+    </Confirmar>
   )
 }

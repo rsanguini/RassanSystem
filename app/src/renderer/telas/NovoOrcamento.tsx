@@ -1,11 +1,18 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { exibirDocumento } from '@/shared/campos'
+import { dataBR } from '@/shared/data'
+import { DIAS_RETORNO_PADRAO, somarDias } from '@/shared/dominio'
 import { SEGURADORAS } from '@/shared/seguradoras'
 import {
-  ORIGENS_COTACAO, PRODUTOS, type NovoOrcamentoRapido, type OrigemCotacao, type PdfEscolhido, type Produto, type SugestaoCliente
+  ORIGENS_COTACAO, PRODUTOS, type ComoCotacao, type OrigemCotacao, type PdfEscolhido, type Produto, type RegistroCotacao,
+  type SugestaoCliente
 } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
+import { Confirmar } from '../componentes/Confirmar'
 import { limparErro } from '../componentes/FormContrato'
+import {
+  CamposContratoFechado, contratoFechadoInicial, EscolherCliente, lerContratoFechado, OpcoesComo, type EstadoContratoFechado
+} from '../componentes/Registro'
 import { useHoje } from '../useHoje'
 
 const campo: CSSProperties = {
@@ -25,12 +32,34 @@ function detalhe(s: SugestaoCliente): string {
 export interface NovoOrcamentoProps {
   /** abre a ficha do cliente do último orçamento salvo */
   aoAbrirCliente?: (id: number) => void
+  /** dentro da tela Cotações: chamado depois de cada registro (para recarregar o quadro) */
+  aoRegistrar?: () => void
+  /** dentro da tela Cotações: botão "Fechar" do painel */
+  aoFechar?: () => void
 }
 
 type Faixa = { tipo: 'sucesso' | 'erro'; texto: string }
+type ModoCliente = 'novo' | 'existente'
+const COMO: { valor: ComoCotacao; rotulo: string }[] = [
+  { valor: 'aberta', rotulo: 'Em aberto' }, { valor: 'fechada', rotulo: 'Já fechada' }, { valor: 'perdida', rotulo: 'Perdida' }
+]
+const COMO_FAIXA: Record<ComoCotacao, string> = { aberta: 'em aberto', fechada: 'fechada, contrato criado', perdida: 'perdida' }
 
-export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
+/**
+ * Registrar cotação (tela "Novo orçamento" e painel de Cotações). Cliente novo (nome, contato opcional) ou já cadastrado;
+ * "Como está": em aberto (padrão, já enviada ao cliente, com data de retorno), já fechada (contrato + PDF) ou perdida (motivo).
+ */
+export function NovoOrcamento({ aoAbrirCliente, aoRegistrar, aoFechar }: NovoOrcamentoProps = {}) {
   const hoje = useHoje()
+  const [modoCliente, setModoCliente] = useState<ModoCliente>('novo')
+  const [existente, setExistente] = useState<SugestaoCliente | null>(null)
+  const [contato, setContato] = useState('')
+  const [como, setComo] = useState<ComoCotacao>('aberta')
+  const [retorno, setRetorno] = useState(() => somarDias(hoje, DIAS_RETORNO_PADRAO))
+  const [fechado, setFechado] = useState<EstadoContratoFechado>(() => contratoFechadoInicial(hoje))
+  const [motivo, setMotivo] = useState('')
+  const [confirmarPerda, setConfirmarPerda] = useState(false)
+  const refBusca = useRef<HTMLInputElement>(null)
   const [nome, setNome] = useState('')
   /** cliente existente escolhido na lista (vale mais que o texto do nome) */
   const [escolhido, setEscolhido] = useState<SugestaoCliente | null>(null)
@@ -44,7 +73,7 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
   const [seguradora, setSeguradora] = useState('')
   const [origem, setOrigem] = useState<OrigemCotacao>('whatsapp')
   const [arquivos, setArquivos] = useState<PdfEscolhido[]>([])
-  const [erros, setErros] = useState<{ nome?: string; produto?: string; pdfs?: string }>({})
+  const [erros, setErros] = useState<{ nome?: string; produto?: string; pdfs?: string; contrato?: string; motivo?: string }>({})
   const [faixa, setFaixa] = useState<Faixa | null>(null)
   const [falhas, setFalhas] = useState<{ nome: string; motivo: string }[]>([])
   const [ultimo, setUltimo] = useState<{ id: number; nome: string; produto: Produto } | null>(null)
@@ -108,7 +137,7 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
     else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault()
       if (aberta && ativa >= 0) escolher(sugestoes[ativa])
-      else refProduto.current?.focus()
+      else (document.getElementById(`${id}-contato`) ?? refProduto.current)?.focus()
     }
   }
 
@@ -117,47 +146,73 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
   // só homônimos exatos: a pergunta abaixo já resolve, a lista seria repetição
   const mostrarLista = listaAberta && !escolhido && sugestoes.length > 0 && !sugestoes.every((s) => s.exato)
 
-  async function salvar() {
+  /** Confere o formulário; perdida pede confirmação antes de gravar. */
+  function salvar(confirmado = false) {
     if (salvandoRef.current) return
     const e: typeof erros = {}
-    if (!nome.trim()) e.nome = 'Informe o nome'
+    if (modoCliente === 'novo' && !nome.trim()) e.nome = 'Informe o nome'
+    if (modoCliente === 'existente' && !existente) e.nome = 'Escolha o cliente'
     if (!produto) e.produto = 'Escolha o produto'
-    if (arquivos.length === 0) e.pdfs = 'Anexe pelo menos um PDF'
+    if (como === 'fechada') {
+      if (arquivos.length === 0) e.pdfs = 'Cotação fechada: anexe o PDF'
+      const p = produto ? lerContratoFechado(fechado, produto).problemas : []
+      if (p.length) e.contrato = p.join(' ')
+    }
+    if (como === 'perdida' && !motivo.trim()) e.motivo = 'Informe o motivo da perda'
     setErros(e)
-    if (e.nome) return void refNome.current?.focus()
+    if (e.nome) return void (modoCliente === 'novo' ? refNome.current : refBusca.current)?.focus()
     if (e.produto) return void refProduto.current?.focus()
+    if (e.contrato) return void document.getElementById(`${id}-contrato`)?.querySelector<HTMLElement>('input')?.focus()
+    if (e.motivo) return void document.getElementById(`${id}-motivo`)?.focus()
     if (e.pdfs) return void document.getElementById(`${id}-anexar`)?.focus()
+    if (como === 'perdida' && !confirmado) return setConfirmarPerda(true)
+    void enviar()
+  }
 
+  async function enviar() {
+    if (salvandoRef.current) return
     salvandoRef.current = true
     setSalvando(true)
     setFaixa(null); setFalhas([])
     try {
       // confere os homônimos na hora de salvar (a lista pode não ter chegado ainda)
-      let existente = escolhido
+      let usar: SugestaoCliente | null = modoCliente === 'existente' ? existente : escolhido
       let criarOutro = false
-      if (!existente) {
+      if (modoCliente === 'novo' && !usar) {
         const agora = (await consultar(nome)).filter((s) => s.exato)
         if (agora.length > 0) {
           if (resposta === 'outro') criarOutro = true
-          else existente = agora.find((s) => resposta === `usar:${s.id}`) ?? agora[0]
+          else usar = agora.find((s) => resposta === `usar:${s.id}`) ?? agora[0]
         }
       }
-      const dados: NovoOrcamentoRapido = {
-        ...(existente ? { clienteId: existente.id } : { nome: nome.trim(), ...(criarOutro ? { criarOutro: true } : {}) }),
-        produto: produto as Produto, seguradora, origem, pdfs: arquivos.map((a) => a.token)
+      const prod = produto as Produto
+      const dados: RegistroCotacao = {
+        ...(usar
+          ? { clienteId: usar.id }
+          : { nome: nome.trim(), ...(contato.trim() ? { contato: contato.trim() } : {}), ...(criarOutro ? { criarOutro: true } : {}) }),
+        produto: prod, origem, como,
+        ...(como !== 'fechada' && seguradora ? { seguradora } : {}),
+        ...(como === 'aberta' && retorno ? { retornarEm: retorno } : {}),
+        ...(como === 'fechada' ? { contrato: lerContratoFechado(fechado, prod).dados } : {}),
+        ...(como === 'perdida' ? { motivo: motivo.trim() } : {}),
+        pdfs: arquivos.map((a) => a.token)
       }
-      const r = await window.api.criarOrcamentoRapido(dados, hoje)
-      setFaixa({ tipo: 'sucesso', texto: `Orçamento salvo: ${r.clienteNome} · ${nomeProduto(r.produto)} · ${pdfs(r.anexados)}` })
+      const r = await window.api.registrarCotacao(dados, hoje)
+      const detalhe = como === 'aberta' && retorno ? `${COMO_FAIXA.aberta}, retorno ${dataBR(retorno)}` : COMO_FAIXA[como]
+      setFaixa({ tipo: 'sucesso', texto: `Registrado: ${r.clienteNome} · ${nomeProduto(prod)} · ${detalhe} · ${pdfs(r.anexados)}` })
       setFalhas(r.falhas)
-      setUltimo({ id: r.clienteId, nome: r.clienteNome, produto: r.produto })
+      setUltimo({ id: r.clienteId, nome: r.clienteNome, produto: prod })
       // tela limpa para o próximo cliente
       ++consulta.current
       setNome(''); setEscolhido(null); setSugestoes([]); setNaLixeira(false); setListaAberta(false); setAtiva(-1); setResposta('')
+      setExistente(null); setContato(''); setComo('aberta'); setRetorno(somarDias(hoje, DIAS_RETORNO_PADRAO))
+      setFechado(contratoFechadoInicial(hoje)); setMotivo('')
       setProduto(''); setSeguradora(''); setOrigem('whatsapp'); setArquivos([]); setErros({})
-      refNome.current?.focus()
+      aoRegistrar?.()
+      setTimeout(() => (modoCliente === 'novo' ? refNome.current : refBusca.current)?.focus(), 0)
     } catch (err) {
-      setFaixa({ tipo: 'erro', texto: limparErro(err, 'Não foi possível salvar o orçamento.') })
-      void consultar(nome)
+      setFaixa({ tipo: 'erro', texto: limparErro(err, 'Não foi possível registrar a cotação.') })
+      if (modoCliente === 'novo') void consultar(nome)
     } finally {
       salvandoRef.current = false
       setSalvando(false)
@@ -195,7 +250,7 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
         <div role="alert" style={{ padding: '12px 16px', borderRadius: 12, fontSize: 15, background: '#FBE5E3', color: '#A4261C', border: '1px solid #A4261C' }}>
           <strong>
             {falhas.length === 1 ? '1 PDF não foi anexado' : `${falhas.length} PDFs não foram anexados`}
-            . O orçamento ficou salvo; anexe de novo em Cotações.
+            . A cotação ficou registrada; anexe de novo em Cotações.
           </strong>
           <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
             {falhas.map((f, i) => <li key={i}>{f.nome}: {f.motivo}</li>)}
@@ -205,13 +260,42 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
 
       <form
         noValidate
-        aria-label="Novo orçamento"
-        onSubmit={(e) => { e.preventDefault(); void salvar() }}
-        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void salvar() } }}
-        style={{ background: '#fff', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16, border: '1px solid #E5DFD6' }}
+        aria-label="Registrar cotação"
+        onSubmit={(e) => { e.preventDefault(); salvar() }}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); salvar() } }}
+        style={{ background: '#fff', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16, border: aoFechar ? '2px solid #004182' : '1px solid #E5DFD6' }}
       >
-        <p style={{ margin: 0, fontSize: 15, color: '#5B6672' }}>Nome, produto e PDF. O resto é opcional. Ctrl+Enter salva.</p>
+        {aoFechar && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: '#004182' }}>Registrar cotação</h2>
+            <Botao variante="secundario" onClick={aoFechar}>Fechar</Botao>
+          </div>
+        )}
+        <p style={{ margin: 0, fontSize: 15, color: '#5B6672' }}>
+          A cotação já foi enviada ao cliente? Registre aqui: cliente, produto e como está. Ctrl+Enter salva.
+        </p>
 
+        <OpcoesComo<ModoCliente>
+          rotulo="Cliente"
+          valor={modoCliente}
+          opcoes={[{ valor: 'novo', rotulo: 'Cliente novo' }, { valor: 'existente', rotulo: 'Cliente já cadastrado' }]}
+          aoMudar={(m) => {
+            setModoCliente(m); setErros((x) => ({ ...x, nome: undefined }))
+            setTimeout(() => (m === 'novo' ? refNome.current : refBusca.current)?.focus(), 0)
+          }}
+        />
+
+        {modoCliente === 'existente' ? (
+          <EscolherCliente
+            rotulo="Buscar cliente cadastrado"
+            escolhido={existente}
+            aoEscolher={(c) => { setExistente(c); setErros((x) => ({ ...x, nome: undefined })); if (c?.produto && !produto) setProduto(c.produto) }}
+            aoConfirmar={() => setTimeout(() => refProduto.current?.focus(), 0)}
+            erro={erros.nome}
+            entradaRef={refBusca}
+          />
+        ) : (
+        <>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, position: 'relative' }}>
           <label htmlFor={`${id}-nome`} style={rotulo}>Nome do cliente</label>
           <input
@@ -295,6 +379,22 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
           </fieldset>
         )}
 
+        {!escolhido && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label htmlFor={`${id}-contato`} style={rotulo}>Contato (opcional)</label>
+            <input
+              id={`${id}-contato`}
+              placeholder="Telefone ou e-mail"
+              value={contato}
+              onChange={(e) => setContato(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); refProduto.current?.focus() } }}
+              style={campo}
+            />
+          </div>
+        )}
+        </>
+        )}
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label htmlFor={`${id}-produto`} style={rotulo}>Produto</label>
           <select
@@ -313,13 +413,15 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: '2 1 240px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label htmlFor={`${id}-seguradora`} style={rotulo}>Seguradora (opcional)</label>
-            <select id={`${id}-seguradora`} value={seguradora} onChange={(e) => setSeguradora(e.target.value)} style={campo}>
-              <option value="">Sem seguradora</option>
-              {SEGURADORAS.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
+          {como !== 'fechada' && (
+            <div style={{ flex: '2 1 240px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label htmlFor={`${id}-seguradora`} style={rotulo}>Seguradora (opcional)</label>
+              <select id={`${id}-seguradora`} value={seguradora} onChange={(e) => setSeguradora(e.target.value)} style={campo}>
+                <option value="">Sem seguradora</option>
+                {SEGURADORAS.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          )}
           <div style={{ flex: '1 1 160px', display: 'flex', flexDirection: 'column', gap: 6 }}>
             <label htmlFor={`${id}-origem`} style={rotulo}>Como chegou</label>
             <select id={`${id}-origem`} value={origem} onChange={(e) => setOrigem(e.target.value as OrigemCotacao)} style={campo}>
@@ -328,7 +430,43 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
           </div>
         </div>
 
+        <OpcoesComo<ComoCotacao>
+          valor={como}
+          opcoes={COMO}
+          aoMudar={(c) => {
+            setComo(c); setErros((x) => ({ ...x, contrato: undefined, motivo: undefined, pdfs: undefined }))
+            if (c === 'fechada' && !fechado.seguradora && seguradora) setFechado((f) => ({ ...f, seguradora }))
+          }}
+        />
+        {como === 'aberta' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 260 }}>
+            <label htmlFor={`${id}-retorno`} style={rotulo}>Retornar ao cliente em</label>
+            <input id={`${id}-retorno`} type="date" value={retorno} onChange={(e) => setRetorno(e.target.value)} style={campo} />
+          </div>
+        )}
+        {como === 'fechada' && (
+          <div id={`${id}-contrato`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {produto
+              ? <CamposContratoFechado produto={produto} estado={fechado} aoMudar={(f) => { setFechado(f); setErros((x) => ({ ...x, contrato: undefined })) }} />
+              : <p style={{ margin: 0, fontSize: 15, color: '#5B6672' }}>Escolha o produto para preencher o contrato.</p>}
+            {erros.contrato && <p role="alert" style={aviso}>{erros.contrato}</p>}
+          </div>
+        )}
+        {como === 'perdida' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label htmlFor={`${id}-motivo`} style={rotulo}>Motivo da perda</label>
+            <textarea
+              id={`${id}-motivo`} rows={2} value={motivo}
+              aria-invalid={Boolean(erros.motivo)}
+              onChange={(e) => { setMotivo(e.target.value); setErros((x) => ({ ...x, motivo: undefined })) }}
+              style={{ ...campo, height: 'auto', minHeight: 72, padding: 12, resize: 'vertical' }}
+            />
+            {erros.motivo && <p style={aviso}>{erros.motivo}</p>}
+          </div>
+        )}
+
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <span style={{ fontSize: 15, color: '#5B6672' }}>{como === 'fechada' ? 'PDF da cotação fechada (obrigatório)' : 'PDF enviado ao cliente (opcional)'}</span>
           <div>
             <Botao id={`${id}-anexar`} variante="secundario" style={{ minHeight: 48 }} onClick={() => void anexar()}>Anexar PDFs</Botao>
           </div>
@@ -350,8 +488,19 @@ export function NovoOrcamento({ aoAbrirCliente }: NovoOrcamentoProps = {}) {
           {erros.pdfs && <p style={aviso}>{erros.pdfs}</p>}
         </div>
 
-        <Botao type="submit" disabled={salvando} style={{ minHeight: 48, height: 48, width: '100%', fontSize: 16 }}>Salvar orçamento</Botao>
+        <Botao type="submit" disabled={salvando} style={{ minHeight: 48, height: 48, width: '100%', fontSize: 16 }}>Registrar cotação</Botao>
       </form>
+
+      {confirmarPerda && (
+        <Confirmar
+          aberto
+          titulo="Registrar como perdida?"
+          mensagem={`A cotação de ${modoCliente === 'existente' ? existente?.nome ?? '' : nome.trim()} (${produto ? nomeProduto(produto) : ''}) vai direto para "Perdidas".`}
+          rotuloConfirmar="Sim, registrar perdida"
+          aoConfirmar={() => { setConfirmarPerda(false); salvar(true) }}
+          aoCancelar={() => setConfirmarPerda(false)}
+        />
+      )}
 
       {ultimo && (
         <p style={{ margin: 0, fontSize: 15, color: '#5B6672', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

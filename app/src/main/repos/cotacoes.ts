@@ -7,7 +7,7 @@ import {
 } from '@/shared/tipos'
 import { criarContrato, obterContrato } from './contratos'
 
-const ABERTAS: Etapa[] = ['nova', 'enviada', 'aguardando']
+export const ABERTAS: Etapa[] = ['nova', 'enviada', 'aguardando']
 
 export class ValidacaoCotacao extends Error {
   constructor(mensagem: string) {
@@ -50,7 +50,10 @@ function exigirAberta(c: Cotacao): void {
   if (!ABERTAS.includes(c.etapa)) throw new ValidacaoCotacao('Esta cotação já está encerrada.')
 }
 
-/** Cria a cotação "nova". Sem `retornarEm`, volta a falar com o cliente em `hoje` + 3 dias. */
+/**
+ * Cria a cotação já como "enviada" (na prática a cotação é feita e mandada ao cliente na hora; 'nova' só existe em dados antigos).
+ * Sem `retornarEm`, volta a falar com o cliente em `hoje` + 3 dias.
+ */
 export function criarCotacao(db: Db, d: NovaCotacao, hoje: string): Cotacao {
   if (!PRODUTOS.some((p) => p.id === d.produto)) throw new ValidacaoCotacao('Escolha um produto válido.')
   if (!Object.hasOwn(ORIGENS_COTACAO, d.origem)) throw new ValidacaoCotacao('Escolha a origem da cotação.')
@@ -60,7 +63,7 @@ export function criarCotacao(db: Db, d: NovaCotacao, hoje: string): Cotacao {
   const retorno = d.retornarEm || somarDias(hoje, DIAS_RETORNO_PADRAO)
   exigirClienteAtivo(db, d.clienteId)
   const r = db.prepare(
-    `INSERT INTO cotacoes (cliente_id, produto, origem, etapa, retornar_em, criado_em) VALUES (?, ?, ?, 'nova', ?, ?)`
+    `INSERT INTO cotacoes (cliente_id, produto, origem, etapa, retornar_em, criado_em) VALUES (?, ?, ?, 'enviada', ?, ?)`
   ).run(d.clienteId, d.produto, d.origem, retorno, hoje)
   return obter(db, Number(r.lastInsertRowid))
 }
@@ -129,7 +132,7 @@ export function listarCotacoes(db: Db, hoje: string, filtro: FiltroCotacoes = {}
     const c = paraCotacao(l)
     return { ...c, clienteNome: l.cliente_nome, atrasada: ABERTAS.includes(c.etapa) && c.retornarEm !== null && c.retornarEm < hoje }
   }).filter((i) => {
-    if (filtro.etapa && i.etapa !== filtro.etapa) return false
+    if (filtro.etapa === 'aberta' ? !ABERTAS.includes(i.etapa) : filtro.etapa && i.etapa !== filtro.etapa) return false
     if (filtro.produto && i.produto !== filtro.produto) return false
     if (filtro.origem && i.origem !== filtro.origem) return false
     if (filtro.texto && !contemTexto(i.clienteNome, filtro.texto)) return false

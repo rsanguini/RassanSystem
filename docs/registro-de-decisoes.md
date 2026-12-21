@@ -117,3 +117,25 @@ Final fix wave: re-review Approved (minors: fazerAgora clears ultimaFalha before
 - Movimento do mês: entradas e saídas com data no mês, de contratos de saúde (ativos e cancelados) de clientes fora da Lixeira; variação = entradas − saídas.
 - Faixas do aniversário: até 30 dias destaque, 31–60 aviso (mesmas cores de `COR_FAIXA`). "Ver todos" do Início em saúde abre Planos de saúde com "Próximos 60 dias".
 - Ficha: o bloco "Beneficiários e vidas" aparece em todo plano de saúde (antes só no empresarial), mostra até 10 vidas (antes 4), com mensalidade, editar e totais calculados no main (`ContratoFicha.totaisSaude`).
+
+## Registro rápido (já feito ou em aberto)
+
+- Funções únicas no main (`src/main/registro.ts`), cada uma numa transação: `registrarCotacao`, `concluirCotacao` ("Fechou"),
+  `registrarRenovacao`/`concluirRenovacao`, `registrarSinistro`, `registrarCancelamento`, `confirmarCancelamento`,
+  `desistirCancelamento`, `listarPedidosCancelamento`. PDFs depois da transação: falha num PDF não desfaz o registro e volta em `falhas`.
+  Canais no serviço do orçamento (`orcamentoIpc.ts`): recusam antes de entrar, conferem o `hoje` do renderer e só aceitam PDFs
+  por código de uso único (gasto só depois de gravar).
+- Cotação: criar nunca usa mais a etapa 'nova' (`criarCotacao` grava 'enviada'); os valores do CHECK continuam iguais e 'nova'
+  antiga aparece junto em "Em aberto" (nova + enviada + aguardando). Quadro com 3 colunas; filtro `etapa: 'aberta'`.
+  "Já fechada"/"Fechou": PDF vai para `<Cliente>/Cotações` e é ligado à cotação e ao contrato (`cotacao_id` + `contrato_id`),
+  igual ao que `fecharCotacao` faz com os PDFs da cotação. "Fechou" só exige PDF se a cotação ainda não tem nenhum.
+  Contato do cliente novo: com "@" vira e-mail, senão telefone (validados por `criarCliente`).
+- Migração 003 (`003_registro.sql`): só `ALTER TABLE contratos ADD COLUMN` (nullable): `cancelamento_solicitado_em`,
+  `cancelamento_pedido_motivo`, `renovacao_retornar_em`, `renovacao_nota`. Sem recriar tabela (CHECK de `situacao` intacto).
+  Mesma cópia conferida antes da migração da 002 (`antes-da-migracao-v2-para-v3-…`), falha → `atualizacao_falhou`, banco fica na v2.
+- Pedido de cancelamento: contrato continua 'ativo'; histórico `cancelamento_solicitado` / `cancelado` / `cancelamento_desistido`.
+  `cancelarContrato` (ficha) também limpa um pedido em andamento. Início: seção "Pedidos de cancelamento em andamento" logo
+  depois de sinistros.
+- Renovação em andamento: anotação e retorno nas colunas novas; com retorno, aparece em Renovações mesmo fora da janela de 60 dias.
+  Marcar outra situação (sem contato, não renovou) limpa anotação e retorno. "Renovado" continua só por `renovar` (regra M2).
+- Campos novos de `Contrato`/`ItemRenovacao` só aparecem quando preenchidos (objetos antigos iguais aos de antes).

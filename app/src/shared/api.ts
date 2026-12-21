@@ -1,7 +1,9 @@
 import type {
   EdicaoBeneficiario, FiltroPlanosSaude, ItemPlanoSaude, MovimentoSaude, ResumoPlanosSaude,
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  Cotacao, Etapa, FiltroCancelados, FiltroCotacoes, FiltroLixeira, FiltroRenovacoes, FiltroSinistros, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, NovoOrcamentoRapido, PdfEscolhido, PlanoImportacao, ResultadoOrcamentoRapido, ResultadoBuscaRapida, ResultadoSugestoes, ResultadoImportacao, SecaoAtencao, ResumoCliente, SituacaoRenovacao
+  Cotacao, Etapa, FiltroCancelados, FiltroCotacoes, FiltroLixeira, FiltroRenovacoes, FiltroSinistros, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, NovoOrcamentoRapido, PdfEscolhido, PlanoImportacao, ResultadoOrcamentoRapido, ResultadoBuscaRapida, ResultadoSugestoes, ResultadoImportacao, SecaoAtencao, ResumoCliente, SituacaoRenovacao,
+  ConclusaoRenovacao, DadosContratoFechado, ItemPedidoCancelamento, RegistroCancelamento, RegistroCotacao, RegistroRenovacao,
+  RegistroSinistro, ResultadoRegistro
 } from './tipos'
 
 /**
@@ -145,6 +147,25 @@ export interface Api {
    * sem `criarOutro`.
    */
   criarOrcamentoRapido(dados: NovoOrcamentoRapido, hoje: string): Promise<ResultadoOrcamentoRapido>
+  // Registro rápido (já feito ou em aberto). PDFs são códigos de `escolherPdfs`; `hoje` vem do renderer (useHoje) e é conferido.
+  // Só depois de entrar. Cada um grava numa transação; PDF que falha não desfaz o registro e volta em `falhas`.
+  /** Cotação com cliente novo (nome + contato opcional) ou já cadastrado: em aberto, já fechada (contrato + PDF) ou perdida. */
+  registrarCotacao(dados: RegistroCotacao, hoje: string): Promise<ResultadoRegistro>
+  /** "Fechou": fecha uma cotação em aberto com o contrato e os PDFs (PDF obrigatório se a cotação ainda não tem). */
+  concluirCotacao(id: number, dados: { contrato: DadosContratoFechado; pdfs?: string[] }, hoje: string): Promise<ResultadoRegistro>
+  /** Renovação já feita (nova vigência) ou em andamento (aguardando cliente / em negociação, anotação e retorno). */
+  registrarRenovacao(dados: RegistroRenovacao, hoje: string): Promise<ResultadoRegistro>
+  /** Conclui uma renovação: renovada (nova vigência + PDFs) ou não renovou. */
+  concluirRenovacao(contratoId: number, dados: ConclusaoRenovacao, hoje: string): Promise<ResultadoRegistro>
+  /** Sinistro já com a situação em que está (aberto, em análise, pago, negado, encerrado), PDFs opcionais. */
+  registrarSinistro(dados: RegistroSinistro, hoje: string): Promise<ResultadoRegistro>
+  /** Já cancelado ou pedido em andamento (contrato continua ativo até confirmar). */
+  registrarCancelamento(dados: RegistroCancelamento, hoje: string): Promise<ResultadoRegistro>
+  /** A seguradora confirmou o pedido: cancela com a data; motivo vazio = o do pedido. */
+  confirmarCancelamento(contratoId: number, data: string, motivo: string | undefined, hoje: string): Promise<void>
+  /** Desistiu do pedido: o contrato segue ativo. */
+  desistirCancelamento(contratoId: number, hoje: string): Promise<void>
+  listarPedidosCancelamento(filtro?: FiltroCancelados): Promise<ItemPedidoCancelamento[]>
   // Início e Renovações. `hoje` vem do relógio local do renderer (useHoje); o main não lê o relógio para listar/contar.
   listarRenovaveis(hoje: string, filtro?: FiltroRenovacoes): Promise<ItemRenovacao[]>
   marcarRenovacao(contratoId: number, situacao: SituacaoRenovacao): Promise<void>

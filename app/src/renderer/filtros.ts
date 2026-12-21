@@ -93,7 +93,7 @@ export function filtroClientes(e: EstadoClientes): FiltroClientes {
 // ---- Cotações ----
 export interface EstadoCotacoes {
   texto: string
-  etapa: Etapa | ''
+  etapa: Etapa | 'aberta' | ''
   produto: Produto | ''
   origem: OrigemCotacao | ''
   seguradora: string

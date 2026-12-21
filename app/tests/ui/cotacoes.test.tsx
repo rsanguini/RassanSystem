@@ -41,7 +41,7 @@ beforeEach(() => {
 const coluna = (nome: string) => screen.getByRole('region', { name: `Coluna ${nome}` })
 
 describe('Cotacoes: quadro', () => {
-  it('mostra as cinco colunas com a contagem e cada cotação na sua etapa', async () => {
+  it('mostra três colunas: Em aberto (nova, enviada e aguardando juntas), Fechadas e Perdidas, com a contagem', async () => {
     instalar([
       q({ id: 1, clienteNome: 'Ana' }),
       q({ id: 2, clienteNome: 'Bia', etapa: 'enviada' }),
@@ -51,10 +51,13 @@ describe('Cotacoes: quadro', () => {
     ])
     render(<Cotacoes />)
     await screen.findByText('Ana')
-    for (const [nome, cli] of [['Nova', 'Ana'], ['Enviada', 'Bia'], ['Aguardando', 'Caio'], ['Fechada', 'Dora'], ['Perdida', 'Edu']]) {
+    for (const cli of ['Ana', 'Bia', 'Caio']) expect(within(coluna('Em aberto')).getByText(cli)).toBeInTheDocument()
+    expect(within(coluna('Em aberto')).getByLabelText('3 cotações')).toBeInTheDocument()
+    for (const [nome, cli] of [['Fechadas', 'Dora'], ['Perdidas', 'Edu']]) {
       expect(within(coluna(nome)).getByText(cli)).toBeInTheDocument()
       expect(within(coluna(nome)).getByLabelText('1 cotação')).toBeInTheDocument()
     }
+    expect(screen.queryByRole('region', { name: 'Coluna Nova' })).not.toBeInTheDocument()
     expect(screen.getByText(/Motivo: Preço/)).toBeInTheDocument()
   })
 
@@ -77,31 +80,22 @@ describe('Cotacoes: quadro', () => {
     expect(within(screen.getByRole('article', { name: /Ana/ })).getByText(/Atrasada/)).toBeInTheDocument()
   })
 
-  it('avança para enviada e depois aguardando (sem botão de avanço em "aguardando")', async () => {
-    const u = userEvent.setup()
-    const a = instalar([q({ id: 1 }), q({ id: 2, clienteNome: 'Bia', etapa: 'aguardando' })])
+  it('cartão em aberto tem "Fechou" e "Perdeu" e nenhum botão de etapa', async () => {
+    instalar([q({ id: 1 }), q({ id: 2, clienteNome: 'Bia', etapa: 'aguardando' })])
     render(<Cotacoes />)
     await screen.findByText('Ana')
-    expect(screen.queryByRole('button', { name: /Marcar como aguardando — Bia/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Marcar como enviada — Bia/ })).not.toBeInTheDocument()
-    await u.click(screen.getByRole('button', { name: 'Marcar como enviada — Ana, Automóvel' }))
-    expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(1, 'enviada')
-    await waitFor(() => expect(a.listarCotacoes).toHaveBeenCalledTimes(2))
-  })
-
-  it('"enviada" avança para "aguardando"', async () => {
-    const u = userEvent.setup()
-    const a = instalar([q({ id: 3, etapa: 'enviada' })])
-    render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como aguardando — Ana, Automóvel' }))
-    expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(3, 'aguardando')
+    for (const n of ['Ana', 'Bia']) {
+      expect(screen.getByRole('button', { name: `Fechou — ${n}, Automóvel` })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: `Perdeu — ${n}, Automóvel` })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('button', { name: /Marcar como/ })).not.toBeInTheDocument()
   })
 
   it('cartões fechada/perdida não têm botões de andamento', async () => {
     instalar([q({ id: 4, etapa: 'fechada', contratoId: 9 }), q({ id: 5, clienteNome: 'Edu', etapa: 'perdida', motivoPerda: 'x' })])
     render(<Cotacoes />)
     await screen.findByText('Edu')
-    expect(screen.queryByRole('button', { name: /Perdida|Fechar cotação|Marcar como/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Perdeu|Fechou|Marcar como/ })).not.toBeInTheDocument()
   })
 
   it('só mostra as 30 mais recentes de fechada/perdida e libera o resto em "Ver todas"', async () => {
@@ -110,9 +104,9 @@ describe('Cotacoes: quadro', () => {
     instalar(muitas)
     render(<Cotacoes />)
     await screen.findByText('Cli 0')
-    expect(within(coluna('Perdida')).getAllByRole('article')).toHaveLength(30)
+    expect(within(coluna('Perdidas')).getAllByRole('article')).toHaveLength(30)
     await u.click(screen.getByRole('button', { name: 'Ver todas as perdidas (32)' }))
-    expect(within(coluna('Perdida')).getAllByRole('article')).toHaveLength(32)
+    expect(within(coluna('Perdidas')).getAllByRole('article')).toHaveLength(32)
   })
 })
 
@@ -121,9 +115,9 @@ describe('Cotacoes: perdida', () => {
     const u = userEvent.setup()
     const a = instalar([q({ id: 8 })])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida — Ana, Automóvel' }))
+    await u.click(await screen.findByRole('button', { name: 'Perdeu — Ana, Automóvel' }))
     const dlg = screen.getByRole('alertdialog')
-    const sim = within(dlg).getByRole('button', { name: 'Sim, marcar como perdida' })
+    const sim = within(dlg).getByRole('button', { name: 'Sim, perdeu' })
     expect(sim).toBeDisabled()
     await u.type(within(dlg).getByLabelText('Motivo da perda'), '   ')
     expect(sim).toBeDisabled()
@@ -138,7 +132,7 @@ describe('Cotacoes: perdida', () => {
     const u = userEvent.setup()
     const a = instalar([q()])
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida — Ana, Automóvel' }))
+    await u.click(await screen.findByRole('button', { name: 'Perdeu — Ana, Automóvel' }))
     await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }))
     expect(a.mudarEtapaCotacao).not.toHaveBeenCalled()
   })
@@ -147,46 +141,66 @@ describe('Cotacoes: perdida', () => {
     const u = userEvent.setup()
     instalar([q()], { mudarEtapaCotacao: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:mudarEtapaCotacao': ValidacaoCotacao: Esta cotação já está encerrada.")) })
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Marcar como perdida — Ana, Automóvel' }))
+    await u.click(await screen.findByRole('button', { name: 'Perdeu — Ana, Automóvel' }))
     const dlg = screen.getByRole('alertdialog')
     await u.type(within(dlg).getByLabelText('Motivo da perda'), 'x')
-    await u.click(within(dlg).getByRole('button', { name: 'Sim, marcar como perdida' }))
+    await u.click(within(dlg).getByRole('button', { name: 'Sim, perdeu' }))
     expect(await within(dlg).findByRole('alert')).toHaveTextContent('Esta cotação já está encerrada.')
   })
 })
 
-describe('Cotacoes: fechar', () => {
-  it('abre o formulário de contrato com o produto da cotação travado e fecha pela API da cotação', async () => {
+describe('Cotacoes: Fechou', () => {
+  it('pede seguradora, vigência e PDF; registra pelo concluirCotacao e mostra "Registrado"', async () => {
     const u = userEvent.setup()
-    const a = instalar([q({ id: 6, produto: 'celular' })])
+    const a = instalar([q({ id: 6, produto: 'celular' })], {
+      escolherPdfs: vi.fn().mockResolvedValue([{ token: 't1', nome: 'apolice.pdf' }]),
+      concluirCotacao: vi.fn().mockResolvedValue({ clienteId: 10, clienteNome: 'Ana', clienteCriado: false, cotacaoId: 6, contratoId: 9, anexados: 1, falhas: [] })
+    })
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Fechar cotação — Ana, Celular' }))
-    const form = screen.getByRole('form', { name: 'Fechar cotação de Ana' })
-    const produto = within(form).getByLabelText('Produto') as HTMLSelectElement
-    expect(produto.value).toBe('celular')
-    expect(produto).toBeDisabled()
-    await u.type(within(form).getByLabelText(/Seguradora/), 'Porto')
-    await u.type(within(form).getByLabelText(/Fim da vigência/), '2027-12-20')
-    for (const c of Array.from(form.querySelectorAll<HTMLInputElement>('input[required], input')).filter((i) => i.closest('fieldset'))) {
-      if (!c.value && c.type !== 'date') await u.type(c, 'XX123')
-    }
-    await u.click(within(form).getByRole('button', { name: 'Salvar contrato' }))
-    await waitFor(() => expect(a.fecharCotacao).toHaveBeenCalled())
-    const [id, dados] = a.fecharCotacao.mock.calls[0]
+    await u.click(await screen.findByRole('button', { name: 'Fechou — Ana, Celular' }))
+    const form = screen.getByRole('form', { name: 'Fechou: cotação de Ana' })
+    await u.click(within(form).getByRole('button', { name: 'Registrar fechamento' }))
+    expect(within(form).getByRole('alert')).toHaveTextContent('Informe a seguradora.')
+    await u.type(within(form).getByLabelText('Seguradora'), 'Porto')
+    await u.click(within(form).getByRole('button', { name: 'Registrar fechamento' }))
+    expect(within(form).getByRole('alert')).toHaveTextContent('anexe o PDF')
+    expect(a.concluirCotacao).not.toHaveBeenCalled()
+    await u.click(within(form).getByRole('button', { name: 'Anexar PDF da cotação fechada' }))
+    await within(form).findByText('apolice.pdf')
+    await u.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => expect(a.concluirCotacao).toHaveBeenCalled())
+    const [id, dados, hoje] = a.concluirCotacao.mock.calls[0]
     expect(id).toBe(6)
-    expect(dados).toMatchObject({ clienteId: 10, produto: 'celular', seguradora: 'Porto' })
-    expect(a.listarCotacoes.mock.calls.length).toBeGreaterThanOrEqual(2)
-    expect(await screen.findByRole('status')).toHaveTextContent('Contrato criado')
+    expect(dados).toMatchObject({ contrato: { seguradora: 'Porto' }, pdfs: ['t1'] })
+    expect(dados.contrato.fim).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(hoje).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(await screen.findByRole('status')).toHaveTextContent('Registrado: Ana fechou Celular · contrato criado · 1 PDF')
   })
 
-  it('Esc e Cancelar fecham o formulário sem criar nada', async () => {
+  it('cotação que já tem PDF fecha sem anexar outro', async () => {
     const u = userEvent.setup()
-    const a = instalar([q()])
+    const a = instalar([q({ id: 1 })], {
+      listarDocumentosCotacao: vi.fn().mockResolvedValue([doc]),
+      concluirCotacao: vi.fn().mockResolvedValue({ clienteId: 10, clienteNome: 'Ana', clienteCriado: false, contratoId: 9, anexados: 0, falhas: [] })
+    })
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Fechar cotação — Ana, Automóvel' }))
+    await u.click(await screen.findByRole('button', { name: 'Fechou — Ana, Automóvel' }))
+    const form = screen.getByRole('form', { name: 'Fechou: cotação de Ana' })
+    await within(form).findByRole('button', { name: 'Anexar mais PDFs (opcional)' })
+    await u.type(within(form).getByLabelText('Seguradora'), 'Azul')
+    await u.click(within(form).getByRole('button', { name: 'Registrar fechamento' }))
+    await waitFor(() => expect(a.concluirCotacao).toHaveBeenCalled())
+    expect(a.concluirCotacao.mock.calls[0][1].pdfs).toEqual([])
+  })
+
+  it('Esc fecha o formulário sem criar nada', async () => {
+    const u = userEvent.setup()
+    const a = instalar([q()], { concluirCotacao: vi.fn() })
+    render(<Cotacoes />)
+    await u.click(await screen.findByRole('button', { name: 'Fechou — Ana, Automóvel' }))
     await u.keyboard('{Escape}')
-    expect(screen.queryByRole('form', { name: 'Fechar cotação de Ana' })).not.toBeInTheDocument()
-    expect(a.fecharCotacao).not.toHaveBeenCalled()
+    expect(screen.queryByRole('form', { name: 'Fechou: cotação de Ana' })).not.toBeInTheDocument()
+    expect(a.concluirCotacao).not.toHaveBeenCalled()
   })
 })
 
@@ -217,25 +231,39 @@ describe('Cotacoes: PDFs', () => {
   })
 })
 
-describe('Cotacoes: nova cotação', () => {
-  it('busca o cliente, escolhe produto e origem e cria; retorno vem preenchido com hoje + 3 dias', async () => {
+describe('Cotacoes: registrar cotação', () => {
+  it('"+ Registrar cotação" abre o painel de registro (cliente novo/já cadastrado e como está) e recarrega o quadro ao registrar', async () => {
     const u = userEvent.setup()
-    const a = instalar([])
+    const a = instalar([], {
+      sugerirClientes: vi.fn().mockResolvedValue({ sugestoes: [], naLixeira: false }),
+      registrarCotacao: vi.fn().mockResolvedValue({ clienteId: 1, clienteNome: 'Zé', clienteCriado: true, cotacaoId: 3, anexados: 0, falhas: [] })
+    })
     render(<Cotacoes />)
-    await u.click(await screen.findByRole('button', { name: 'Nova cotação' }))
-    const dlg = screen.getByRole('alertdialog')
-    const criar = within(dlg).getByRole('button', { name: 'Criar cotação' })
-    expect(criar).toBeDisabled()
-    await u.type(within(dlg).getByLabelText('Buscar cliente'), 'Ana')
-    await u.click(await within(dlg).findByRole('button', { name: 'Escolher Ana Souza' }))
-    await u.selectOptions(within(dlg).getByLabelText('Produto'), 'vida')
-    await u.selectOptions(within(dlg).getByLabelText('Origem'), 'instagram')
-    const ret = within(dlg).getByLabelText('Retornar em') as HTMLInputElement
-    expect(ret.value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    await u.click(criar)
-    await waitFor(() => expect(a.criarCotacao).toHaveBeenCalled())
-    expect(a.criarCotacao.mock.calls[0][0]).toMatchObject({ clienteId: 10, produto: 'vida', origem: 'instagram', retornarEm: ret.value })
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await u.click(await screen.findByRole('button', { name: '+ Registrar cotação' }))
+    const form = screen.getByRole('form', { name: 'Registrar cotação' })
+    expect(within(form).getByRole('radio', { name: 'Cliente novo' })).toBeChecked()
+    expect(within(form).getByRole('radio', { name: 'Em aberto' })).toBeChecked()
+    await u.type(within(form).getByLabelText('Nome do cliente'), 'Zé')
+    await u.selectOptions(within(form).getByLabelText('Produto'), 'vida')
+    await u.click(within(form).getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0]).toMatchObject({ nome: 'Zé', produto: 'vida', como: 'aberta' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Registrado: Zé · Vida')
+    await waitFor(() => expect(a.listarCotacoes).toHaveBeenCalledTimes(2))
+    await u.click(within(form).getByRole('button', { name: 'Fechar' }))
+    expect(screen.queryByRole('form', { name: 'Registrar cotação' })).not.toBeInTheDocument()
+  })
+
+  it('o filtro "Situação" usa Em aberto / Fechadas / Perdidas', async () => {
+    const u = userEvent.setup()
+    const a = instalar([q()])
+    render(<Cotacoes />)
+    await screen.findByText('Ana')
+    const sel = screen.getByLabelText('Situação') as HTMLSelectElement
+    expect(Array.from(sel.options).map((o) => o.textContent)).toEqual(expect.arrayContaining(['Em aberto', 'Fechadas', 'Perdidas']))
+    await u.selectOptions(sel, 'aberta')
+    await waitFor(() => expect(a.listarCotacoes).toHaveBeenLastCalledWith(expect.any(String), { etapa: 'aberta' }))
+    expect(screen.queryByRole('region', { name: 'Coluna Fechadas' })).not.toBeInTheDocument()
   })
 })
 
@@ -245,7 +273,7 @@ describe('Cotacoes: acessibilidade e toque', () => {
     render(<Cotacoes />)
     await screen.findByText('Bia')
     for (const n of ['Ana', 'Bia']) {
-      for (const r of ['Marcar como enviada', 'Fechar cotação', 'Marcar como perdida', 'Anexar PDF', 'Alterar retorno']) {
+      for (const r of ['Fechou', 'Perdeu', 'Anexar PDF', 'Alterar retorno']) {
         expect(screen.getByRole('button', { name: `${r} — ${n}, Automóvel` })).toBeInTheDocument()
       }
     }
@@ -256,9 +284,11 @@ describe('Cotacoes: acessibilidade e toque', () => {
     const a = instalar([q({ id: 1, produto: 'automovel' }), q({ id: 2, produto: 'vida' })])
     render(<Cotacoes />)
     await screen.findAllByText('Ana')
-    await u.click(screen.getByRole('button', { name: 'Marcar como enviada — Ana, Vida' }))
-    expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(2, 'enviada')
-    expect(screen.getByRole('button', { name: 'Marcar como enviada — Ana, Automóvel' })).toBeInTheDocument()
+    await u.click(screen.getByRole('button', { name: 'Perdeu — Ana, Vida' }))
+    await u.type(within(screen.getByRole('alertdialog')).getByLabelText('Motivo da perda'), 'Caro')
+    await u.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Sim, perdeu' }))
+    expect(a.mudarEtapaCotacao).toHaveBeenCalledWith(2, 'perdida', 'Caro')
+    expect(screen.getByRole('button', { name: 'Perdeu — Ana, Automóvel' })).toBeInTheDocument()
   })
 
   it('cartões fechada/perdida não têm "Anexar PDF"', async () => {

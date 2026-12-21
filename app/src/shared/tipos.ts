@@ -125,6 +125,9 @@ export interface ItemRenovacao {
   /** fim da vigência, ISO AAAA-MM-DD */
   fim: string
   situacao: SituacaoRenovacao
+  /** renovação em andamento: quando voltar a falar e anotação (só aparecem quando existem) */
+  retornarEm?: string
+  nota?: string
 }
 
 export interface ContagemInicio {
@@ -188,7 +191,8 @@ export interface FiltroClientes {
 export interface FiltroCotacoes {
   /** nome do cliente */
   texto?: string
-  etapa?: Etapa
+  /** 'aberta' = nova, enviada ou aguardando (a tela mostra as três juntas como "Em aberto") */
+  etapa?: Etapa | 'aberta'
   produto?: Produto
   origem?: OrigemCotacao
   /** seguradora de algum PDF da cotação ou do contrato em que ela fechou */
@@ -220,6 +224,7 @@ export interface FiltroSinistros {
 
 export interface FiltroCancelados {
   texto?: string
+  /** o filtro de tipo não vale para os pedidos em andamento */
   tipo?: 'cancelado' | 'nao_renovou'
   produto?: Produto
 }
@@ -236,7 +241,7 @@ export interface ResultadoBuscaRapida {
   produtos: Produto[]
 }
 
-export type IdSecaoAtencao = 'sinistros' | 'vencidos' | 'ate30' | 'cotacoes' | 'de31a60' | 'saude'
+export type IdSecaoAtencao = 'sinistros' | 'cancelamentos' | 'vencidos' | 'ate30' | 'cotacoes' | 'de31a60' | 'saude'
 
 export interface ItemAtencao {
   clienteId: number
@@ -300,6 +305,12 @@ export interface Contrato {
   motivoCancelamento: string | null
   camposProduto: Record<string, string>
   criadoEm: string
+  /** pedido de cancelamento em andamento (só aparece quando existe) */
+  cancelamentoSolicitadoEm?: string
+  cancelamentoPedidoMotivo?: string
+  /** renovação em andamento: quando voltar a falar e anotação (só aparecem quando existem) */
+  renovacaoRetornarEm?: string
+  renovacaoNota?: string
 }
 
 export interface NovoContrato {
@@ -550,4 +561,93 @@ export interface ResultadoImportacao {
   /** nomes de clientes que estão na Lixeira: ficaram de fora (nada foi restaurado nem criado para eles) */
   naLixeira: string[]
   falhas: { origem: string; motivo: string }[]
+}
+
+// ---- Registro rápido (já feito ou em aberto) ----
+/** Em aberto = enviada ao cliente, esperando resposta (a etapa 'nova' não é mais usada ao criar). */
+export type ComoCotacao = 'aberta' | 'fechada' | 'perdida'
+export const COMO_COTACAO: Record<ComoCotacao, string> = { aberta: 'Em aberto', fechada: 'Já fechada', perdida: 'Perdida' }
+
+/** Dados do contrato quando a cotação já fechou (cliente e produto vêm da cotação). */
+export interface DadosContratoFechado {
+  seguradora: string
+  inicio?: string
+  fim: string
+  premio?: number
+  numeroApolice?: string
+  camposProduto?: Record<string, string>
+}
+
+/**
+ * Registrar cotação. Cliente: `clienteId` (já cadastrado) ou `nome` (+ `contato` opcional, telefone ou e-mail) para um novo.
+ * `pdfs`: códigos de `escolherPdfs` (no main-puro, caminhos). Fechada exige PDF e contrato; perdida exige motivo.
+ */
+export interface RegistroCotacao {
+  clienteId?: number
+  nome?: string
+  /** telefone ou e-mail do cliente novo (opcional) */
+  contato?: string
+  criarOutro?: boolean
+  produto: Produto
+  seguradora?: string
+  origem?: OrigemCotacao
+  como: ComoCotacao
+  /** em aberto: padrão hoje + 3 dias */
+  retornarEm?: string
+  contrato?: DadosContratoFechado
+  motivo?: string
+  pdfs?: string[]
+}
+
+/** Resultado de um registro: o que foi gravado e os PDFs que não puderam ser anexados (o registro fica salvo mesmo assim). */
+export interface ResultadoRegistro {
+  clienteId: number
+  clienteNome: string
+  clienteCriado: boolean
+  cotacaoId?: number
+  contratoId?: number
+  sinistroId?: number
+  anexados: number
+  falhas: { nome: string; motivo: string }[]
+}
+
+/** Situações de uma renovação ainda em andamento. */
+export type SituacaoRenovacaoAndamento = Extract<SituacaoRenovacao, 'aguardando_cliente' | 'em_negociacao'>
+
+export type ConclusaoRenovacao =
+  | { como: 'renovada'; nova: NovaVigencia; pdfs?: string[] }
+  | { como: 'nao_renovou' }
+
+export type RegistroRenovacao =
+  | { contratoId: number; como: 'renovada'; nova: NovaVigencia; pdfs?: string[] }
+  | { contratoId: number; como: 'andamento'; situacao: SituacaoRenovacaoAndamento; nota?: string; retornarEm?: string }
+
+export interface RegistroSinistro {
+  contratoId: number
+  /** data da ocorrência */
+  data: string
+  tipo: string
+  descricao?: string
+  /** aberto ou em análise (fica na lista) ou já encerrado (pago, negado, encerrado) */
+  situacao: SituacaoSinistro
+  pdfs?: string[]
+}
+
+/** 'cancelado' = já cancelado; 'pedido' = pedido feito, esperando a seguradora confirmar (o contrato continua ativo). */
+export interface RegistroCancelamento {
+  contratoId: number
+  data: string
+  motivo: string
+  como: 'cancelado' | 'pedido'
+}
+
+/** Pedido de cancelamento em andamento (tela Cancelamentos). */
+export interface ItemPedidoCancelamento {
+  contratoId: number
+  clienteId: number
+  clienteNome: string
+  produto: Produto
+  seguradora: string
+  solicitadoEm: string
+  motivo: string | null
 }

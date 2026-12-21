@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import Database from 'better-sqlite3-multiple-ciphers'
 import inicial from './migracoes/001_inicial.sql?raw'
 import saude from './migracoes/002_saude.sql?raw'
+import registro from './migracoes/003_registro.sql?raw'
 
 export type Db = Database.Database
 
@@ -15,7 +16,7 @@ export class BancoIlegivel extends Error {
 
 // Índice = versão resultante em PRAGMA user_version.
 // Regras: só acrescentar (ALTER TABLE ADD COLUMN, CREATE ...); nunca recriar nem apagar tabela com dados.
-const MIGRACOES: string[] = [inicial, saude]
+const MIGRACOES: string[] = [inicial, saude, registro]
 
 /** Versão do banco que este programa usa (PRAGMA user_version depois de migrar). */
 export const VERSAO_ATUAL = MIGRACOES.length

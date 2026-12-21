@@ -11,11 +11,11 @@ const item = (o: Partial<ItemAtencao> = {}): ItemAtencao => ({
   clienteId: 1, clienteNome: 'Ana Souza', produto: 'automovel', motivo: 'Colisão · Aberto', data: '2026-12-10', faixa: null, ...o
 })
 const secao = (id: IdSecaoAtencao, titulo: string, itens: ItemAtencao[], total = itens.length): SecaoAtencao => ({ id, titulo, total, itens })
-const TITULOS: Record<IdSecaoAtencao, string> = {
+const TITULOS: Record<Exclude<IdSecaoAtencao, 'cancelamentos'>, string> = {
   sinistros: 'Sinistros em andamento', vencidos: 'Vencidos sem resposta', ate30: 'Vencimentos nos próximos 30 dias',
   cotacoes: 'Cotações para retornar', de31a60: 'Vencimentos de 31 a 60 dias', saude: 'Aniversário de plano de saúde (reajuste)'
 }
-const TODAS: SecaoAtencao[] = (Object.keys(TITULOS) as IdSecaoAtencao[]).map((id, i) =>
+const TODAS: SecaoAtencao[] = (Object.keys(TITULOS) as (keyof typeof TITULOS)[]).map((id, i) =>
   secao(id, TITULOS[id], [item({ clienteId: i + 1, clienteNome: `Cliente ${id}` })], 7))
 
 const ZERO = { ate30: 3, de31a60: 2, vencidos: 1, cotacoesParaRetornar: 4 }

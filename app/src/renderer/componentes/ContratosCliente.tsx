@@ -332,8 +332,20 @@ export function ContratosCliente({ clienteId, focoContratoId = null }: { cliente
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <strong style={{ fontSize: 17 }}>{nomeProduto(c.produto)} · {c.seguradora}</strong>
-              <span className={selo.classe}>{selo.texto}</span>
+              <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                {c.situacao === 'ativo' && c.cancelamentoSolicitadoEm && (
+                  <span style={{ background: '#FCEFD3', color: '#7A4B00', border: '1px solid #A88E71', borderRadius: 999, padding: '2px 10px', fontSize: 15, fontWeight: 700 }}>
+                    Cancelamento solicitado
+                  </span>
+                )}
+                <span className={selo.classe}>{selo.texto}</span>
+              </span>
             </div>
+            {c.situacao === 'ativo' && c.cancelamentoSolicitadoEm && (
+              <p style={{ margin: 0, color: '#7A4B00', fontSize: 15 }}>
+                Pedido em {dataBR(c.cancelamentoSolicitadoEm)}{c.cancelamentoPedidoMotivo ? `: ${c.cancelamentoPedidoMotivo}` : ''}. Confirme ou desista em Cancelamentos.
+              </p>
+            )}
             <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.6 }}>
               {c.numeroApolice ? `Apólice ${c.numeroApolice} · ` : ''}
               {c.inicio ? `${dataBR(c.inicio)} a ` : 'Até '}{dataBR(c.fim)}

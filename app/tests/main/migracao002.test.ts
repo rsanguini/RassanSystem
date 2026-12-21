@@ -58,7 +58,7 @@ describe('migração 002 (plano de saúde)', () => {
     const antes = instantaneo(db)
     migrar(db)
     expect(db.pragma('user_version', { simple: true })).toBe(VERSAO_ATUAL)
-    expect(VERSAO_ATUAL).toBe(2)
+    expect(VERSAO_ATUAL).toBeGreaterThanOrEqual(2)
     expect(instantaneo(db)).toEqual(antes)
     const cols = (db.prepare('PRAGMA table_info(beneficiarios)').all() as { name: string }[]).map((c) => c.name)
     expect(cols).toContain('valor_mensal')
@@ -90,7 +90,7 @@ describe('migração 002 (plano de saúde)', () => {
     const db = bancoV1(join(raiz, 'rassan.db'))
     const vistos: [number, number][] = []
     migrar(db, { antes: (de, para) => { vistos.push([de, para]); expect(db.pragma('user_version', { simple: true })).toBe(1) } })
-    expect(vistos).toEqual([[1, 2]])
+    expect(vistos).toEqual([[1, VERSAO_ATUAL]])
     db.close()
   })
 
@@ -161,7 +161,7 @@ describe('entrar com banco antigo', () => {
     const acesso = criarServicoAcesso(dados, { pastaBackups: backups, agora: () => '2026-12-21T08:00' })
     expect(await acesso.entrar('senha-bem-forte')).toEqual({ ok: true })
     const pastas = readdirSync(backups)
-    expect(pastas).toEqual(['antes-da-migracao-v1-para-v2-2026-12-21-0800'])
+    expect(pastas).toEqual([`antes-da-migracao-v1-para-v${VERSAO_ATUAL}-2026-12-21-0800`])
     const copia = join(backups, pastas[0], 'rassan.db')
     expect(verificarCopia(copia, k)).toBe(true)
     const velho = abrirBanco(copia, k)

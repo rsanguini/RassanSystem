@@ -16,7 +16,11 @@ interface LinhaItem {
   seguradora: string
   fim: string
   situacao_renovacao: SituacaoRenovacao
+  renovacao_retornar_em: string | null
+  renovacao_nota: string | null
 }
+
+const EM_ANDAMENTO: SituacaoRenovacao[] = ['aguardando_cliente', 'em_negociacao']
 
 /**
  * Contratos ativos de clientes fora da Lixeira que vencem em até `ate` dias de `hoje` (0 = vence hoje) ou
@@ -26,20 +30,24 @@ interface LinhaItem {
  */
 export function listarRenovaveis(db: Db, hoje: string, ate: number = 60, filtro: FiltroRenovacoes = {}): ItemRenovacao[] {
   const linhas = db.prepare(
-    `SELECT c.id, c.cliente_id, cl.nome, c.produto, c.seguradora, c.fim, c.situacao_renovacao
+    `SELECT c.id, c.cliente_id, cl.nome, c.produto, c.seguradora, c.fim, c.situacao_renovacao,
+            c.renovacao_retornar_em, c.renovacao_nota
        FROM contratos c JOIN clientes cl ON cl.id = c.cliente_id
       WHERE c.situacao = 'ativo' AND cl.apagado_em IS NULL
         AND NOT EXISTS (SELECT 1 FROM contratos s WHERE s.renovado_de = c.id)`
   ).all() as LinhaItem[]
   const seg = filtro.seguradora ? nomeNormalizado(filtro.seguradora) : ''
   const itens: ItemRenovacao[] = linhas
-    .filter((l) => diasParaVencer(l.fim, hoje) <= ate)
+    // renovação registrada como em andamento aparece mesmo antes da janela (quem registrou quer acompanhar)
+    .filter((l) => diasParaVencer(l.fim, hoje) <= ate || (EM_ANDAMENTO.includes(l.situacao_renovacao) && l.renovacao_retornar_em !== null))
     .filter((l) => !filtro.texto || contemTexto(l.nome, filtro.texto))
     .filter((l) => !seg || nomeNormalizado(l.seguradora) === seg)
     .filter((l) => !filtro.faixa || faixaVencimento(diasParaVencer(l.fim, hoje)) === filtro.faixa)
     .map((l) => ({
       contratoId: l.id, clienteId: l.cliente_id, clienteNome: l.nome, produto: l.produto,
-      seguradora: l.seguradora, fim: l.fim, situacao: l.situacao_renovacao
+      seguradora: l.seguradora, fim: l.fim, situacao: l.situacao_renovacao,
+      ...(l.renovacao_retornar_em ? { retornarEm: l.renovacao_retornar_em } : {}),
+      ...(l.renovacao_nota ? { nota: l.renovacao_nota } : {})
     }))
   return ordenarRenovacoes(filtrarRenovacoes(itens, { produto: filtro.produto, situacao: filtro.situacao }), 'urgencia', hoje)
 }
@@ -56,7 +64,12 @@ export function marcarRenovacao(db: Db, contratoId: number, situacao: SituacaoRe
   if (situacao === 'renovado' && !db.prepare('SELECT 1 FROM contratos WHERE renovado_de = ?').get(contratoId)) {
     throw new ValidacaoContrato('Para marcar como renovado, cadastre a nova vigência (botão "Renovado").')
   }
-  db.prepare('UPDATE contratos SET situacao_renovacao = ? WHERE id = ?').run(situacao, contratoId)
+  // fora de "em andamento", a data de retorno e a anotação da renovação deixam de valer
+  if (EM_ANDAMENTO.includes(situacao)) db.prepare('UPDATE contratos SET situacao_renovacao = ? WHERE id = ?').run(situacao, contratoId)
+  else {
+    db.prepare('UPDATE contratos SET situacao_renovacao = ?, renovacao_retornar_em = NULL, renovacao_nota = NULL WHERE id = ?')
+      .run(situacao, contratoId)
+  }
 }
 
 /**

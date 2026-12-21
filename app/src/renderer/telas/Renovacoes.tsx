@@ -6,7 +6,10 @@ import {
 import {
   PRODUTOS, SITUACOES_RENOVACAO, type ItemRenovacao, type NovaVigencia, type Produto, type SituacaoRenovacao
 } from '@/shared/tipos'
+import { Botao } from '../componentes/Botao'
 import { Confirmar } from '../componentes/Confirmar'
+import { ConcluirRenovacao, RegistrarRenovacao } from '../componentes/RegistrarRenovacao'
+import { FaixaRegistro, type Faixa } from '../componentes/Registro'
 import { formatarPremio, lerPremio } from '@/shared/campos'
 import { CampoMascarado } from '../componentes/CampoMascarado'
 import { limparErro } from '../componentes/FormContrato'
@@ -51,10 +54,15 @@ export interface RenovacoesProps {
   faixaInicial?: FiltroFaixa
   /** abre a ficha do cliente (o nome vira botão quando existe) */
   aoAbrirCliente?: (clienteId: number) => void
+  /** abre já com o painel "Registrar renovação" (atalho do Início) */
+  registrarAberto?: boolean
 }
 
-export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: RenovacoesProps) {
+export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente, registrarAberto = false }: RenovacoesProps) {
   const hoje = useHoje()
+  const [registrando, setRegistrando] = useState(registrarAberto)
+  const [concluindo, setConcluindo] = useState<ItemRenovacao | null>(null)
+  const [faixaConcluir, setFaixaConcluir] = useState<{ faixa: Faixa; falhas: { nome: string; motivo: string }[] } | null>(null)
   const [itens, setItens] = useState<ItemRenovacao[] | null>(null)
   const [recarga, setRecarga] = useState(0)
   const [erro, setErro] = useState('')
@@ -133,9 +141,16 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
 
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
-        Seguros que já existem e vencem nos próximos 60 dias. Marque como está cada renovação.
-      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}>
+        <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5, flex: '1 1 360px' }}>
+          Seguros que já existem e vencem nos próximos 60 dias. Marque como está cada renovação.
+        </p>
+        {!registrando && (
+          <Botao onClick={() => setRegistrando(true)} style={{ minHeight: 48, padding: '0 24px' }}>+ Registrar renovação</Botao>
+        )}
+      </div>
+      {registrando && <RegistrarRenovacao aoRegistrar={() => setRecarga((n) => n + 1)} aoFechar={() => setRegistrando(false)} />}
+      {faixaConcluir && <FaixaRegistro faixa={faixaConcluir.faixa} falhas={faixaConcluir.falhas} ondeAnexar="na ficha do cliente" />}
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
 
       <BarraFiltros
@@ -212,6 +227,16 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
                   <span>{dias < 0 ? 'Venceu' : 'Vence'} em {dataBR(it.fim)}</span>
                   <span style={{ background: cor.fundo, color: cor.texto, borderRadius: 999, padding: '2px 10px', fontWeight: 600 }}>{textoDias(it.fim, hoje)}</span>
                 </div>
+                {(it.retornarEm || it.nota) && (it.situacao === 'aguardando_cliente' || it.situacao === 'em_negociacao') && (
+                  <div style={{ fontSize: 15, color: '#1B2733', marginTop: 2, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    {it.retornarEm && (
+                      <span style={{ fontWeight: 600, color: it.retornarEm < hoje ? '#A4261C' : '#1B2733' }}>
+                        Retornar em {dataBR(it.retornarEm)}{it.retornarEm < hoje ? ' (atrasado)' : ''}
+                      </span>
+                    )}
+                    {it.nota && <span style={{ color: '#5B6672' }}>· {it.nota}</span>}
+                  </div>
+                )}
               </div>
               <div role="group" aria-label={`Situação da renovação de ${it.clienteNome}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {SITUACOES.map((s) => (
@@ -219,6 +244,15 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
                     {SITUACOES_RENOVACAO[s]}
                   </button>
                 ))}
+                {(it.situacao === 'aguardando_cliente' || it.situacao === 'em_negociacao') && (
+                  <button
+                    type="button" aria-label={`Concluir renovação de ${it.clienteNome}, ${rotuloProduto(it.produto)}`}
+                    onClick={() => { setFaixaConcluir(null); setConcluindo(it) }}
+                    style={{ ...opcao(false), background: '#1E6B3A', borderColor: '#1E6B3A', color: '#fff' }}
+                  >
+                    Concluir
+                  </button>
+                )}
                 {it.situacao === 'renovado' && (
                   <button type="button" onClick={() => setVigencia(it)} style={{ ...opcao(false), borderColor: '#A88E71', color: '#7A4B00' }}>
                     Nova vigência
@@ -239,6 +273,18 @@ export function Renovacoes({ faixaInicial = 'todas', aoAbrirCliente }: Renovacoe
         </button>
       )}
 
+      {concluindo && (
+        <ConcluirRenovacao
+          item={concluindo}
+          hoje={hoje}
+          aoFechar={() => setConcluindo(null)}
+          aoConcluir={(texto, falhas) => {
+            setConcluindo(null)
+            setFaixaConcluir({ faixa: { tipo: 'sucesso', texto }, falhas })
+            setRecarga((n) => n + 1)
+          }}
+        />
+      )}
       {vigencia && (
         <NovaVigenciaForm
           item={vigencia}

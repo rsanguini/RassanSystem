@@ -19,13 +19,22 @@ export interface InicioProps {
   aoAbrirCliente?: (clienteId: number) => void
   /** "Ver todos (N)": abre a tela da seção já com o filtro correspondente */
   aoVerTodos?: (secao: IdSecaoAtencao) => void
+  /** atalhos "+ Registrar …": abrem a tela com o painel de registro aberto */
+  aoRegistrar?: (tela: 'renovacoes' | 'sinistros' | 'cancelamentos') => void
 }
+
+const ATALHOS_REGISTRO: { tela: 'renovacoes' | 'sinistros' | 'cancelamentos'; rotulo: string }[] = [
+  { tela: 'renovacoes', rotulo: '+ Registrar renovação' },
+  { tela: 'sinistros', rotulo: '+ Registrar sinistro' },
+  { tela: 'cancelamentos', rotulo: '+ Registrar cancelamento' }
+]
 
 const rotuloProduto = (p: string) => PRODUTOS.find((x) => x.id === p)?.rotulo ?? p
 
 /** Cor de destaque de cada seção: vermelho para o que já passou, dourado para os próximos 30 dias, neutro para o resto. */
 const DESTAQUE: Record<IdSecaoAtencao, { fundo: string; texto: string; borda: string }> = {
   sinistros: { ...COR_FAIXA.vencido, borda: '#A4261C' },
+  cancelamentos: { ...COR_FAIXA.ate30, borda: '#A88E71' },
   vencidos: { ...COR_FAIXA.vencido, borda: '#A4261C' },
   ate30: { ...COR_FAIXA.ate30, borda: '#A88E71' },
   cotacoes: { ...COR_FAIXA.em_dia, borda: '#004182' },
@@ -59,7 +68,7 @@ export function avisosBackup(e: EstadoBackup): { texto: string; forte: boolean; 
 const cartao: CSSProperties = { flex: '1 1 220px', background: '#fff', border: '1px solid #E5DFD6', borderRadius: 14, padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }
 const botaoCartao: CSSProperties = { minHeight: 44, background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: '#1B2733' }
 
-export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoes, aoNovoOrcamento, aoAbrirCliente, aoVerTodos }: InicioProps) {
+export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoes, aoNovoOrcamento, aoAbrirCliente, aoVerTodos, aoRegistrar }: InicioProps) {
   const hoje = useHoje()
   const [n, setN] = useState<ContagemInicio | null>(null)
   const [erro, setErro] = useState('')
@@ -110,9 +119,12 @@ export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoe
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <p style={{ margin: 0, color: '#5B6672' }}>Hoje é {dataBR(hoje)}.</p>
-      {aoNovoOrcamento && (
-        <div>
-          <Botao onClick={aoNovoOrcamento} style={{ minHeight: 48, height: 48, padding: '0 28px' }}>+ Novo orçamento</Botao>
+      {(aoNovoOrcamento || aoRegistrar) && (
+        <div role="group" aria-label="Registrar" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+          {aoNovoOrcamento && <Botao onClick={aoNovoOrcamento} style={{ minHeight: 48, height: 48, padding: '0 28px' }}>+ Novo orçamento</Botao>}
+          {aoRegistrar && ATALHOS_REGISTRO.map((a) => (
+            <Botao key={a.tela} variante="secundario" onClick={() => aoRegistrar(a.tela)} style={{ minHeight: 48, height: 48, padding: '0 20px' }}>{a.rotulo}</Botao>
+          ))}
         </div>
       )}
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}

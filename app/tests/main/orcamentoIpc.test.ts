@@ -123,3 +123,60 @@ describe('sugerirClientes (canal)', () => {
     expect((await erro(s.sugerirClientes('an')))!.message).toBe('Entre no programa primeiro.')
   })
 })
+
+describe('registro rápido (canais)', () => {
+  const contrato = () => {
+    const c = criarCliente(db, { tipo: 'pessoa', nome: 'Ana' }, HOJE)
+    return Number(db.prepare(`INSERT INTO contratos (cliente_id, produto, seguradora, inicio, fim, criado_em) VALUES (?, 'automovel', 'Porto', '', '2027-01-10', ?)`)
+      .run(c.id, HOJE).lastInsertRowid)
+  }
+
+  it('registrarCotacao: PDFs só por código, código gasto depois de gravar; sem PDF também vale (em aberto)', async () => {
+    const { s } = criar([pdf('a.pdf')])
+    const [t] = await s.escolherPdfs()
+    const r = await s.registrarCotacao({ nome: 'Ana', produto: 'vida', como: 'aberta', pdfs: [t.token] }, HOJE)
+    expect(r).toMatchObject({ clienteCriado: true, anexados: 1 })
+    expect((await erro(s.registrarCotacao({ nome: 'Bia', produto: 'vida', como: 'aberta', pdfs: [t.token] }, HOJE)))!.message).toBe('Escolha os PDFs de novo.')
+    expect((await erro(s.registrarCotacao({ nome: 'Bia', produto: 'vida', como: 'aberta', pdfs: [pdf('b.pdf')] }, HOJE)))!.message).toBe('Escolha os PDFs de novo.')
+    expect((await s.registrarCotacao({ nome: 'Bia', produto: 'vida', como: 'aberta' }, HOJE)).anexados).toBe(0)
+  })
+
+  it('erro de validação não gasta os códigos', async () => {
+    const { s } = criar([pdf('a.pdf')])
+    const [t] = await s.escolherPdfs()
+    expect((await erro(s.registrarCotacao({ nome: 'Ana', produto: 'vida', como: 'fechada', pdfs: [t.token] }, HOJE)))!.message).toMatch(/contrato/)
+    const r = await s.registrarCotacao({ nome: 'Ana', produto: 'vida', como: 'fechada', pdfs: [t.token], contrato: { seguradora: 'Porto', fim: '2027-12-01' } }, HOJE)
+    expect(r.anexados).toBe(1)
+  })
+
+  it('todos recusam antes de entrar e com "hoje" inválido, sem gravar', async () => {
+    const id = contrato()
+    const { s } = criar()
+    const chamadas: [string, (h: string) => Promise<unknown>][] = [
+      ['registrarCotacao', (h) => s.registrarCotacao({ nome: 'Z', produto: 'vida', como: 'aberta' }, h)],
+      ['concluirCotacao', (h) => s.concluirCotacao(1, { contrato: { seguradora: 'P', fim: '2027-01-01' } }, h)],
+      ['registrarRenovacao', (h) => s.registrarRenovacao({ contratoId: id, como: 'andamento', situacao: 'em_negociacao' }, h)],
+      ['concluirRenovacao', (h) => s.concluirRenovacao(id, { como: 'nao_renovou' }, h)],
+      ['registrarSinistro', (h) => s.registrarSinistro({ contratoId: id, data: HOJE, tipo: 'Vidro', situacao: 'aberto' }, h)],
+      ['registrarCancelamento', (h) => s.registrarCancelamento({ contratoId: id, data: HOJE, motivo: 'm', como: 'pedido' }, h)],
+      ['confirmarCancelamento', (h) => s.confirmarCancelamento(id, HOJE, 'm', h)],
+      ['desistirCancelamento', (h) => s.desistirCancelamento(id, h)]
+    ]
+    for (const [, f] of chamadas) expect((await erro(f('21/12/2026')))!.message).toBe('Data de hoje inválida.')
+    aberto = false
+    for (const [, f] of chamadas) expect((await erro(f(HOJE)))!.message).toBe('Entre no programa primeiro.')
+    expect((await erro(s.listarPedidosCancelamento()))!.message).toBe('Entre no programa primeiro.')
+    expect(db.prepare('SELECT count(*) n FROM sinistros').get()).toEqual({ n: 0 })
+    expect(db.prepare('SELECT count(*) n FROM cotacoes').get()).toEqual({ n: 0 })
+    expect(db.prepare('SELECT situacao_renovacao s, cancelamento_solicitado_em p FROM contratos').get()).toEqual({ s: 'sem_contato', p: null })
+  })
+
+  it('pedido de cancelamento: registrar, listar (filtro limpo) e desistir', async () => {
+    const id = contrato()
+    const { s } = criar()
+    await s.registrarCancelamento({ contratoId: id, data: HOJE, motivo: 'Caro', como: 'pedido' }, HOJE)
+    expect((await s.listarPedidosCancelamento({ texto: 'an', lixo: 5 } as never)).map((p) => p.contratoId)).toEqual([id])
+    await s.desistirCancelamento(id, HOJE)
+    expect(await s.listarPedidosCancelamento()).toEqual([])
+  })
+})

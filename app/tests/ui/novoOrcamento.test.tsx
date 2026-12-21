@@ -5,9 +5,11 @@ import { App } from '@/renderer/App'
 import { Inicio } from '@/renderer/telas/Inicio'
 import { NovoOrcamento } from '@/renderer/telas/NovoOrcamento'
 import type { Api } from '@/shared/api'
-import { hojeISO } from '@/shared/data'
+import { dataBR, hojeISO } from '@/shared/data'
+import { somarDias } from '@/shared/dominio'
 import { PRODUTOS, type ResultadoOrcamentoRapido, type ResultadoSugestoes, type SugestaoCliente } from '@/shared/tipos'
 
+const RETORNO = somarDias(hojeISO(), 3)
 const SEM: ResultadoSugestoes = { sugestoes: [], naLixeira: false }
 const sug = (o: Partial<SugestaoCliente> = {}): SugestaoCliente => ({ id: 7, nome: 'Maria Souza', documento: null, produto: null, exato: false, ...o })
 const ok = (o: Partial<ResultadoOrcamentoRapido> = {}): ResultadoOrcamentoRapido => ({
@@ -18,7 +20,7 @@ function instalar(sobre: Record<string, unknown> = {}) {
   const a = {
     sugerirClientes: vi.fn().mockResolvedValue(SEM),
     escolherPdfs: vi.fn().mockResolvedValue([{ token: 't1', nome: 'Cotação Porto.pdf' }]),
-    criarOrcamentoRapido: vi.fn().mockResolvedValue(ok()),
+    registrarCotacao: vi.fn().mockResolvedValue(ok()),
     ...sobre
   } as Record<string, ReturnType<typeof vi.fn>>
   window.api = a as unknown as Api
@@ -38,14 +40,18 @@ async function anexar(u: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('NovoOrcamento: fluxo rápido', () => {
-  it('abre com o foco no nome e um cartão só: nome, produto, seguradora, anexar e salvar', () => {
+  it('abre com o foco no nome e um cartão só: cliente novo, nome, contato, produto, seguradora, como está, anexar e registrar', () => {
     instalar()
     render(<NovoOrcamento />)
     expect(nome()).toHaveFocus()
     expect(produto()).toBeInTheDocument()
     expect(screen.getByLabelText('Seguradora (opcional)')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Cliente novo' })).toBeChecked()
+    expect(screen.getByLabelText('Contato (opcional)')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Em aberto' })).toBeChecked()
+    expect(screen.getByLabelText('Retornar ao cliente em')).toHaveValue(RETORNO)
     expect(screen.getByRole('button', { name: 'Anexar PDFs' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Salvar orçamento' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Registrar cotação' })).toBeInTheDocument()
   })
 
   it('o produto lista os 10 produtos e a seguradora tem opção em branco', () => {
@@ -57,22 +63,24 @@ describe('NovoOrcamento: fluxo rápido', () => {
     expect(within(screen.getByLabelText('Seguradora (opcional)')).getAllByRole('option')[0]).toHaveValue('')
   })
 
-  it('Enter no nome passa para o produto; salva só com nome + produto + PDF e limpa o formulário', async () => {
+  it('Enter no nome passa para o contato e do contato para o produto; salva com nome + produto (+ PDF) e limpa o formulário', async () => {
     const a = instalar()
     const u = userEvent.setup()
     const aoAbrirCliente = vi.fn()
     render(<NovoOrcamento aoAbrirCliente={aoAbrirCliente} />)
     await u.type(nome(), 'Maria Souza{Enter}')
+    expect(screen.getByLabelText('Contato (opcional)')).toHaveFocus()
+    await u.keyboard('{Enter}')
     expect(produto()).toHaveFocus()
     await u.selectOptions(produto(), 'automovel')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalledTimes(1))
-    expect(a.criarOrcamentoRapido).toHaveBeenCalledWith(
-      { nome: 'Maria Souza', produto: 'automovel', seguradora: '', origem: 'whatsapp', pdfs: ['t1'] }, hojeISO()
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalledTimes(1))
+    expect(a.registrarCotacao).toHaveBeenCalledWith(
+      { nome: 'Maria Souza', produto: 'automovel', origem: 'whatsapp', como: 'aberta', retornarEm: RETORNO, pdfs: ['t1'] }, hojeISO()
     )
     const banner = await screen.findByRole('status')
-    expect(banner).toHaveTextContent('Orçamento salvo: Maria Souza · Automóvel · 1 PDF')
+    expect(banner).toHaveTextContent(`Registrado: Maria Souza · Automóvel · em aberto, retorno ${dataBR(RETORNO)} · 1 PDF`)
     expect(nome()).toHaveValue('')
     expect(produto()).toHaveValue('')
     expect(screen.queryByText('Cotação Porto.pdf')).not.toBeInTheDocument()
@@ -85,7 +93,7 @@ describe('NovoOrcamento: fluxo rápido', () => {
   it('Ctrl+Enter salva de qualquer campo; seguradora escolhida vai junto; plural de PDFs', async () => {
     const a = instalar({
       escolherPdfs: vi.fn().mockResolvedValue([{ token: 't1', nome: 'a.pdf' }, { token: 't2', nome: 'b.pdf' }]),
-      criarOrcamentoRapido: vi.fn().mockResolvedValue(ok({ anexados: 2, produto: 'vida' }))
+      registrarCotacao: vi.fn().mockResolvedValue(ok({ anexados: 2, produto: 'vida' }))
     })
     const u = userEvent.setup()
     render(<NovoOrcamento />)
@@ -95,9 +103,9 @@ describe('NovoOrcamento: fluxo rápido', () => {
     await u.click(screen.getByRole('button', { name: 'Anexar PDFs' }))
     await screen.findByText('b.pdf')
     await u.keyboard('{Control>}{Enter}{/Control}')
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0]).toMatchObject({ seguradora: 'Porto Seguro', pdfs: ['t1', 't2'] })
-    expect(await screen.findByRole('status')).toHaveTextContent('Maria Souza · Vida · 2 PDFs')
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0]).toMatchObject({ seguradora: 'Porto Seguro', pdfs: ['t1', 't2'] })
+    expect(await screen.findByRole('status')).toHaveTextContent(/Maria Souza · Vida · em aberto, retorno .* · 2 PDFs/)
   })
 
   it('mostra os arquivos escolhidos e cada um pode ser removido antes de salvar', async () => {
@@ -110,9 +118,9 @@ describe('NovoOrcamento: fluxo rápido', () => {
     expect(screen.queryByText('a.pdf')).not.toBeInTheDocument()
     await u.type(nome(), 'Ana')
     await u.selectOptions(produto(), 'celular')
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0].pdfs).toEqual(['t2'])
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0].pdfs).toEqual(['t2'])
   })
 
   it('cancelar a caixa de arquivos não muda nada; erro na caixa aparece em vermelho', async () => {
@@ -128,40 +136,41 @@ describe('NovoOrcamento: fluxo rápido', () => {
 })
 
 describe('NovoOrcamento: validação', () => {
-  it('mostra os três avisos de campo, foca o primeiro e não chama a API', async () => {
+  it('mostra os avisos de nome e produto (PDF é opcional em aberto), foca o primeiro e não chama a API', async () => {
     const a = instalar()
     const u = userEvent.setup()
     render(<NovoOrcamento />)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     expect(await screen.findByText('Informe o nome')).toBeInTheDocument()
     expect(screen.getByText('Escolha o produto')).toBeInTheDocument()
-    expect(screen.getByText('Anexe pelo menos um PDF')).toBeInTheDocument()
+    expect(screen.queryByText(/anexe o PDF/i)).not.toBeInTheDocument()
     expect(nome()).toHaveFocus()
     expect(nome()).toHaveAttribute('aria-invalid', 'true')
-    expect(a.criarOrcamentoRapido).not.toHaveBeenCalled()
+    expect(a.registrarCotacao).not.toHaveBeenCalled()
   })
 
-  it('nome só com espaços conta como vazio; foca o produto quando o nome está certo; depois o botão de PDFs', async () => {
-    instalar()
+  it('nome só com espaços conta como vazio; foca o produto quando o nome está certo; em aberto salva sem PDF', async () => {
+    const a = instalar()
     const u = userEvent.setup()
     render(<NovoOrcamento />)
     await u.type(nome(), '   ')
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     expect(await screen.findByText('Informe o nome')).toBeInTheDocument()
     await u.type(nome(), 'Ana')
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     expect(produto()).toHaveFocus()
     expect(screen.queryByText('Informe o nome')).not.toBeInTheDocument()
     await u.selectOptions(produto(), 'vida')
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    expect(screen.getByRole('button', { name: 'Anexar PDFs' })).toHaveFocus()
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalledTimes(1))
+    expect(a.registrarCotacao.mock.calls[0][0].pdfs).toEqual([])
   })
 
   it('o aviso de um campo some quando ele é corrigido', async () => {
     instalar()
     const u = userEvent.setup()
     render(<NovoOrcamento />)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     await screen.findByText('Escolha o produto')
     await u.selectOptions(produto(), 'vida')
     expect(screen.queryByText('Escolha o produto')).not.toBeInTheDocument()
@@ -171,25 +180,25 @@ describe('NovoOrcamento: validação', () => {
 describe('NovoOrcamento: erros ao salvar', () => {
   it('erro da API: faixa vermelha role=alert com o motivo, e o formulário NÃO é limpo', async () => {
     const a = instalar({
-      criarOrcamentoRapido: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:criarOrcamentoRapido': Error: O banco está fechado."))
+      registrarCotacao: vi.fn().mockRejectedValue(new Error("Error invoking remote method 'api:registrarCotacao': Error: O banco está fechado."))
     })
     const u = userEvent.setup()
     render(<NovoOrcamento />)
     await u.type(nome(), 'Ana')
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     const alerta = await screen.findByRole('alert')
     expect(alerta).toHaveTextContent('O banco está fechado.')
     expect(alerta).not.toHaveTextContent('Error invoking')
     expect(nome()).toHaveValue('Ana')
     expect(screen.getByText('Cotação Porto.pdf')).toBeInTheDocument()
-    expect(a.criarOrcamentoRapido).toHaveBeenCalledTimes(1)
+    expect(a.registrarCotacao).toHaveBeenCalledTimes(1)
   })
 
   it('PDF que falhou: a cotação foi salva, o formulário limpa e a faixa lista o arquivo e o motivo', async () => {
     instalar({
-      criarOrcamentoRapido: vi.fn().mockResolvedValue(
+      registrarCotacao: vi.fn().mockResolvedValue(
         ok({ anexados: 1, falhas: [{ nome: 'falso.pdf', motivo: 'O arquivo não é um PDF.' }] })
       )
     })
@@ -198,8 +207,8 @@ describe('NovoOrcamento: erros ao salvar', () => {
     await u.type(nome(), 'Maria Souza')
     await u.selectOptions(produto(), 'automovel')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('Orçamento salvo: Maria Souza · Automóvel · 1 PDF')
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(`Registrado: Maria Souza · Automóvel · em aberto, retorno ${dataBR(RETORNO)} · 1 PDF`)
     const alerta = screen.getByRole('alert')
     expect(alerta).toHaveTextContent('falso.pdf')
     expect(alerta).toHaveTextContent('O arquivo não é um PDF.')
@@ -209,15 +218,15 @@ describe('NovoOrcamento: erros ao salvar', () => {
 
   it('não deixa salvar duas vezes enquanto salva', async () => {
     let fim: (r: ResultadoOrcamentoRapido) => void = () => undefined
-    const a = instalar({ criarOrcamentoRapido: vi.fn().mockReturnValue(new Promise((r) => { fim = r })) })
+    const a = instalar({ registrarCotacao: vi.fn().mockReturnValue(new Promise((r) => { fim = r })) })
     const u = userEvent.setup()
     render(<NovoOrcamento />)
     await u.type(nome(), 'Ana')
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     await u.keyboard('{Control>}{Enter}{/Control}')
-    expect(a.criarOrcamentoRapido).toHaveBeenCalledTimes(1)
+    expect(a.registrarCotacao).toHaveBeenCalledTimes(1)
     fim(ok())
     await screen.findByRole('status')
   })
@@ -243,9 +252,9 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     expect(produto()).toHaveFocus()
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0]).toEqual({ clienteId: 7, produto: 'vida', seguradora: '', origem: 'whatsapp', pdfs: ['t1'] })
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0]).toEqual({ clienteId: 7, produto: 'vida', origem: 'whatsapp', como: 'aberta', retornarEm: RETORNO, pdfs: ['t1'] })
   })
 
   it('setas + Enter escolhem a sugestão pelo teclado; Esc fecha a lista', async () => {
@@ -277,10 +286,10 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     expect(screen.queryByText(/Cliente existente/)).not.toBeInTheDocument()
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0]).toMatchObject({ nome: 'Maria Souza Nova' })
-    expect(a.criarOrcamentoRapido.mock.calls[0][0]).not.toHaveProperty('clienteId')
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0]).toMatchObject({ nome: 'Maria Souza Nova' })
+    expect(a.registrarCotacao.mock.calls[0][0]).not.toHaveProperty('clienteId')
   })
 
   const EXATOS: ResultadoSugestoes = {
@@ -307,9 +316,9 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     expect(within(grupo).getByRole('radio', { name: 'Criar outro com o mesmo nome' })).not.toBeChecked()
     await u.selectOptions(produto(), 'automovel')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0]).toEqual({ clienteId: 7, produto: 'automovel', seguradora: '', origem: 'whatsapp', pdfs: ['t1'] })
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0]).toEqual({ clienteId: 7, produto: 'automovel', origem: 'whatsapp', como: 'aberta', retornarEm: RETORNO, pdfs: ['t1'] })
   })
 
   it('pode usar o segundo homônimo', async () => {
@@ -320,9 +329,9 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     await u.click(screen.getAllByRole('radio', { name: /Usar o existente/ })[1])
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0].clienteId).toBe(9)
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0].clienteId).toBe(9)
   })
 
   it('"Criar outro com o mesmo nome" manda nome + criarOutro', async () => {
@@ -333,9 +342,9 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     await u.click(screen.getByRole('radio', { name: 'Criar outro com o mesmo nome' }))
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
-    expect(a.criarOrcamentoRapido.mock.calls[0][0]).toEqual({ nome: 'João Silva', criarOutro: true, produto: 'vida', seguradora: '', origem: 'whatsapp', pdfs: ['t1'] })
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
+    expect(a.registrarCotacao.mock.calls[0][0]).toEqual({ nome: 'João Silva', criarOutro: true, produto: 'vida', origem: 'whatsapp', como: 'aberta', retornarEm: RETORNO, pdfs: ['t1'] })
   })
 
   it('depois de salvar, a pergunta some e a próxima escolha volta ao padrão', async () => {
@@ -346,7 +355,7 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     await u.click(screen.getByRole('radio', { name: 'Criar outro com o mesmo nome' }))
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     await screen.findByRole('status')
     expect(screen.queryByText('Já existe cliente com este nome')).not.toBeInTheDocument()
   })
@@ -374,13 +383,13 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     await u.type(nome(), 'Ana')
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
-    await waitFor(() => expect(a.criarOrcamentoRapido).toHaveBeenCalled())
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
+    await waitFor(() => expect(a.registrarCotacao).toHaveBeenCalled())
   })
 
   it('se o main recusar por nome repetido (lista ainda não tinha chegado), mostra a pergunta e o erro', async () => {
     const a = instalar({
-      criarOrcamentoRapido: vi.fn().mockRejectedValue(new Error('Já existe cliente com este nome. Use o existente ou escolha criar outro com o mesmo nome.'))
+      registrarCotacao: vi.fn().mockRejectedValue(new Error('Já existe cliente com este nome. Use o existente ou escolha criar outro com o mesmo nome.'))
     })
     const u = userEvent.setup()
     render(<NovoOrcamento />)
@@ -388,7 +397,7 @@ describe('NovoOrcamento: nome com sugestões e homônimos', () => {
     a.sugerirClientes.mockResolvedValue(EXATOS)
     await u.selectOptions(produto(), 'vida')
     await anexar(u)
-    await u.click(screen.getByRole('button', { name: 'Salvar orçamento' }))
+    await u.click(screen.getByRole('button', { name: 'Registrar cotação' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Já existe cliente com este nome')
     expect(nome()).toHaveValue('João Silva')
   })
@@ -407,7 +416,7 @@ describe('NovoOrcamento: tamanhos e acesso', () => {
     }
     screen.getAllByRole('button').forEach((b) => medida(b, 44))
     for (const c of [nome(), produto(), screen.getByLabelText('Seguradora (opcional)')]) medida(c, 44)
-    medida(screen.getByRole('button', { name: 'Salvar orçamento' }), 48)
+    medida(screen.getByRole('button', { name: 'Registrar cotação' }), 48)
   })
 })
 
@@ -461,7 +470,7 @@ function instalarApi() {
   return {
     sugerirClientes: vi.fn().mockResolvedValue(SEM),
     escolherPdfs: vi.fn().mockResolvedValue([]),
-    criarOrcamentoRapido: vi.fn(),
+    registrarCotacao: vi.fn(),
     contarInicio: vi.fn().mockResolvedValue({ ate30: 0, de31a60: 0, vencidos: 0, cotacoesParaRetornar: 0 }),
     obterEstadoBackup: vi.fn().mockRejectedValue(new Error('x'))
   }

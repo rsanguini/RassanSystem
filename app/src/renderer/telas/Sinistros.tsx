@@ -5,6 +5,8 @@ import { filtroSinistros, ouNada, PADRAO_SINISTROS, useFiltros, useSeguradoras, 
 import { PRODUTOS, type ItemSinistro, type Produto, type SituacaoSinistro, SITUACOES_SINISTRO } from '@/shared/tipos'
 import { limparErro } from '../componentes/FormContrato'
 import { ControleSituacaoSinistro, SeloSituacaoSinistro } from '../componentes/SituacaoSinistro'
+import { Botao } from '../componentes/Botao'
+import { RegistrarSinistro } from '../componentes/RegistrarSinistro'
 
 type Filtro = ChipSinistro
 const FILTROS: { id: Filtro; rotulo: string }[] = [
@@ -27,13 +29,16 @@ export const linkCliente: CSSProperties = {
 export interface SinistrosProps {
   /** abre a ficha do cliente (o nome vira botão quando existe) */
   aoAbrirCliente?: (clienteId: number) => void
+  /** abre já com o painel "Registrar sinistro" (atalho do Início) */
+  registrarAberto?: boolean
 }
 
 /**
  * Todos os sinistros, na ordem que o main manda (abertos e em análise primeiro, do mais antigo; depois os fechados).
- * Registrar um sinistro novo e anexar PDF é na ficha do cliente, no contrato.
+ * "+ Registrar sinistro" registra direto daqui (cliente → seguro); a ficha do cliente continua tendo o registro no contrato.
  */
-export function Sinistros({ aoAbrirCliente }: SinistrosProps) {
+export function Sinistros({ aoAbrirCliente, registrarAberto = false }: SinistrosProps) {
+  const [registrando, setRegistrando] = useState(registrarAberto)
   const [itens, setItens] = useState<ItemSinistro[] | null>(null)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
@@ -79,9 +84,13 @@ export function Sinistros({ aoAbrirCliente }: SinistrosProps) {
 
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5 }}>
-        Ocorrências de cada seguro, com andamento e PDFs do processo. Nada é apagado, só encerrado. Para registrar um sinistro novo, abra a ficha do cliente.
-      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', justifyContent: 'space-between' }}>
+        <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.5, flex: '1 1 360px' }}>
+          Ocorrências de cada seguro, com andamento e PDFs do processo. Nada é apagado, só encerrado.
+        </p>
+        {!registrando && <Botao onClick={() => setRegistrando(true)} style={{ minHeight: 48, padding: '0 24px' }}>+ Registrar sinistro</Botao>}
+      </div>
+      {registrando && <RegistrarSinistro aoRegistrar={() => { setMantidos(new Set()); carregar() }} aoFechar={() => setRegistrando(false)} />}
       <BarraFiltros
         rotuloBusca="Buscar em sinistros"
         placeholder="Cliente, tipo ou descrição"

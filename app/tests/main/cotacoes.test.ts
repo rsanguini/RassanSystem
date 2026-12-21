@@ -48,9 +48,9 @@ const pdf = (nome: string) => {
 }
 
 describe('criarCotacao', () => {
-  it('nasce "nova", com retornar_em = hoje + 3 dias por padrão', () => {
+  it('nasce "enviada" (nunca "nova": a cotação já foi mandada ao cliente), com retornar_em = hoje + 3 dias por padrão', () => {
     const c = cot()
-    expect(c).toMatchObject({ clienteId, produto: 'automovel', origem: 'whatsapp', etapa: 'nova', retornarEm: '2026-12-23', motivoPerda: null, contratoId: null, criadoEm: HOJE })
+    expect(c).toMatchObject({ clienteId, produto: 'automovel', origem: 'whatsapp', etapa: 'enviada', retornarEm: '2026-12-23', motivoPerda: null, contratoId: null, criadoEm: HOJE })
   })
 
   it('o padrão de 3 dias cruza mês, ano e fevereiro bissexto', () => {
@@ -88,7 +88,7 @@ describe('mudarEtapa', () => {
     for (const m of [undefined, '', '   ']) {
       expect(erro(() => mudarEtapa(db, c.id, 'perdida', m))?.message).toBe('Informe o motivo da perda.')
     }
-    expect(listarCotacoes(db, HOJE)[0]).toMatchObject({ etapa: 'nova', motivoPerda: null })
+    expect(listarCotacoes(db, HOJE)[0]).toMatchObject({ etapa: 'enviada', motivoPerda: null })
   })
 
   it('perdida com motivo guarda o motivo sem espaços nas pontas', () => {
@@ -102,7 +102,7 @@ describe('mudarEtapa', () => {
     expect(erro(() => mudarEtapa(db, c.id, 'fechada'))).toBeInstanceOf(ValidacaoCotacao)
     expect(erro(() => mudarEtapa(db, c.id, 'xis' as never))).toBeInstanceOf(ValidacaoCotacao)
     expect(erro(() => mudarEtapa(db, 9999, 'enviada'))).toBeInstanceOf(ValidacaoCotacao)
-    expect(listarCotacoes(db, HOJE)[0].etapa).toBe('nova')
+    expect(listarCotacoes(db, HOJE)[0].etapa).toBe('enviada')
   })
 
   it('perdida e fechada são finais: não voltam nem avançam', () => {
@@ -167,7 +167,7 @@ describe('fecharCotacao', () => {
     expect(erro(() => fecharCotacao(db, 9999, contratoDe(), HOJE))).toBeInstanceOf(ValidacaoCotacao)
     expect(listarContratos(db, clienteId, HOJE)).toHaveLength(0)
     expect(listarContratos(db, outro, HOJE)).toHaveLength(0)
-    expect(listarCotacoes(db, HOJE)[0].etapa).toBe('nova')
+    expect(listarCotacoes(db, HOJE)[0].etapa).toBe('enviada')
     mudarEtapa(db, c.id, 'perdida', 'x')
     expect(erro(() => fecharCotacao(db, c.id, contratoDe(), HOJE))).toBeInstanceOf(ValidacaoCotacao)
     expect(listarContratos(db, clienteId, HOJE)).toHaveLength(0)
@@ -196,7 +196,7 @@ describe('fecharCotacao', () => {
     expect(erro(() => fecharCotacao(db, c.id, contratoDe(), HOJE))?.message).toMatch(/falha forçada/)
     db.exec('DROP TRIGGER falha')
     expect((db.prepare('SELECT COUNT(*) AS n FROM contratos').get() as { n: number }).n).toBe(0)
-    expect(listarCotacoes(db, HOJE)[0]).toMatchObject({ etapa: 'nova', contratoId: null })
+    expect(listarCotacoes(db, HOJE)[0]).toMatchObject({ etapa: 'enviada', contratoId: null })
     expect(listarDocumentos(db, clienteId)[0]).toMatchObject({ id: d.id, contratoId: null })
   })
 })

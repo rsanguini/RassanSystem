@@ -187,22 +187,22 @@ describe('Cotações: filtros', () => {
     id: 1, clienteId: 1, produto: 'automovel', origem: 'whatsapp', etapa: 'nova', retornarEm: hoje, motivoPerda: null,
     contratoId: null, criadoEm: hoje, clienteNome: 'Ana', atrasada: false, ...o
   })
-  it('filtros vão para o main; a etapa escolhida deixa só a sua coluna', async () => {
+  it('filtros vão para o main; a situação escolhida deixa só a sua coluna', async () => {
     const u = userEvent.setup()
     const a = instalar({ listarCotacoes: vi.fn().mockResolvedValue([q()]) })
     render(<Cotacoes />)
     await screen.findByText('Ana')
     expect(a.listarCotacoes).toHaveBeenLastCalledWith(hoje)
-    await u.selectOptions(screen.getByLabelText('Etapa'), 'nova')
+    await u.selectOptions(screen.getByLabelText('Situação'), 'fechada')
     await u.selectOptions(screen.getByLabelText('Retorno'), 'atrasado')
     await u.selectOptions(screen.getByLabelText('Origem'), 'whatsapp')
     await u.type(screen.getByLabelText('Buscar em cotações'), 'an')
-    await waitFor(() => expect(a.listarCotacoes).toHaveBeenLastCalledWith(hoje, { etapa: 'nova', retorno: 'atrasado', origem: 'whatsapp', texto: 'an' }))
-    expect(screen.getByRole('region', { name: 'Coluna Nova' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Coluna Enviada' })).not.toBeInTheDocument()
+    await waitFor(() => expect(a.listarCotacoes).toHaveBeenLastCalledWith(hoje, { etapa: 'fechada', retorno: 'atrasado', origem: 'whatsapp', texto: 'an' }))
+    expect(screen.getByRole('region', { name: 'Coluna Fechadas' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Coluna Em aberto' })).not.toBeInTheDocument()
     await u.click(screen.getByRole('button', { name: 'Limpar filtros' }))
     await waitFor(() => expect(a.listarCotacoes).toHaveBeenLastCalledWith(hoje))
-    expect(screen.getByRole('region', { name: 'Coluna Enviada' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Coluna Em aberto' })).toBeInTheDocument()
   })
   it('nada encontrado com filtro mostra a mensagem e o botão', async () => {
     instalar({ listarCotacoes: vi.fn().mockResolvedValue([]) })

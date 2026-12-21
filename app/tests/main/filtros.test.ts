@@ -183,7 +183,7 @@ describe('listarCotacoes com filtro', () => {
     const c1 = criarCotacao(db, { clienteId: ana, produto: 'automovel', origem: 'whatsapp', retornarEm: '2026-12-10' }, HOJE)
     criarCotacao(db, { clienteId: ana, produto: 'celular', origem: 'instagram', retornarEm: HOJE }, HOJE)
     const c3 = criarCotacao(db, { clienteId: bia, produto: 'automovel', origem: 'indicacao', retornarEm: '2026-12-25' }, HOJE)
-    mudarEtapa(db, c3.id, 'enviada')
+    mudarEtapa(db, c3.id, 'aguardando')
     db.prepare('INSERT INTO documentos (cliente_id, cotacao_id, tipo, caminho_relativo, nome_original, seguradora, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(ana, c1.id, 'cotacao', 'a/b.pdf', 'b.pdf', 'Porto Seguro', HOJE)
   })
@@ -195,7 +195,8 @@ describe('listarCotacoes com filtro', () => {
   })
   it('texto (nome do cliente, sem acento)', () => { expect(lista({ texto: 'lima' })).toEqual(['Bia-automovel']) })
   it('etapa, produto e origem', () => {
-    expect(lista({ etapa: 'enviada' })).toEqual(['Bia-automovel'])
+    expect(lista({ etapa: 'aguardando' })).toEqual(['Bia-automovel'])
+    expect(lista({ etapa: 'aberta' })).toHaveLength(3) // nova, enviada e aguardando juntas ("Em aberto")
     expect(lista({ produto: 'celular' })).toEqual(['Ana-celular'])
     expect(lista({ origem: 'indicacao' })).toEqual(['Bia-automovel'])
   })

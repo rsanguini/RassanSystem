@@ -33,6 +33,11 @@ interface Linha {
   motivo_cancelamento: string | null
   campos_produto: string
   criado_em: string
+  /** colunas da migração 003 (NULL quando não há pedido ou renovação em andamento) */
+  cancelamento_solicitado_em?: string | null
+  cancelamento_pedido_motivo?: string | null
+  renovacao_retornar_em?: string | null
+  renovacao_nota?: string | null
 }
 
 /**
@@ -50,7 +55,12 @@ function paraContrato(l: Linha): Contrato {
     numeroApolice: l.numero_apolice, inicio: l.inicio || null, fim: l.fim, premio: l.premio,
     formaPagamento: l.forma_pagamento, situacao: l.situacao, situacaoRenovacao: l.situacao_renovacao,
     canceladoEm: l.cancelado_em, motivoCancelamento: l.motivo_cancelamento, camposProduto: campos,
-    criadoEm: l.criado_em
+    criadoEm: l.criado_em,
+    // só quando existem: o contrato sem pedido nem renovação em andamento continua com o mesmo formato de antes
+    ...(l.cancelamento_solicitado_em ? { cancelamentoSolicitadoEm: l.cancelamento_solicitado_em } : {}),
+    ...(l.cancelamento_pedido_motivo ? { cancelamentoPedidoMotivo: l.cancelamento_pedido_motivo } : {}),
+    ...(l.renovacao_retornar_em ? { renovacaoRetornarEm: l.renovacao_retornar_em } : {}),
+    ...(l.renovacao_nota ? { renovacaoNota: l.renovacao_nota } : {})
   }
 }
 
@@ -137,7 +147,7 @@ export function criarContrato(db: Db, d: NovoContrato, hoje: string): Contrato {
   })()
 }
 
-/** Nunca apaga a linha: muda a situação e guarda data e motivo. */
+/** Nunca apaga a linha: muda a situação e guarda data e motivo. Um pedido de cancelamento em andamento deixa de existir (vira o cancelamento). */
 export function cancelarContrato(db: Db, id: number, data: string, motivo: string): void {
   const m = (motivo ?? '').trim()
   if (!m) throw new ValidacaoContrato('Informe o motivo do cancelamento.')
@@ -145,7 +155,8 @@ export function cancelarContrato(db: Db, id: number, data: string, motivo: strin
   db.transaction(() => {
     const c = existente(db, id)
     if (c.situacao === 'cancelado') throw new ValidacaoContrato('Este contrato já está cancelado.')
-    db.prepare(`UPDATE contratos SET situacao='cancelado', cancelado_em=?, motivo_cancelamento=? WHERE id=?`)
+    db.prepare(`UPDATE contratos SET situacao='cancelado', cancelado_em=?, motivo_cancelamento=?,
+        cancelamento_solicitado_em=NULL, cancelamento_pedido_motivo=NULL WHERE id=?`)
       .run(data, m, id)
     historicoContrato(db, id, 'cancelado', data, m)
   })()

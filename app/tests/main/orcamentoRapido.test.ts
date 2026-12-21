@@ -37,13 +37,13 @@ const contar = (tabela: string) => (db.prepare(`SELECT count(*) n FROM ${tabela}
 const erro = async (p: Promise<unknown>) => { try { await p } catch (e) { return e as Error } return undefined }
 
 describe('criarOrcamentoRapido: cliente novo só com o nome', () => {
-  it('cria cliente (sem contato), cotação nova (retorno hoje+3) e copia os PDFs para Cotações', async () => {
+  it('cria cliente (sem contato), cotação enviada (retorno hoje+3) e copia os PDFs para Cotações', async () => {
     const a = pdf('a.pdf'), b = pdf('b.pdf', 'outro')
     const r = await criarOrcamentoRapido(db, raiz, { nome: '  Maria  Souza ', produto: 'automovel', pdfs: [a, b] }, HOJE)
     expect(r).toMatchObject({ clienteNome: 'Maria Souza', clienteCriado: true, produto: 'automovel', anexados: 2, falhas: [] })
     expect(obterCliente(db, r.clienteId)).toMatchObject({ nome: 'Maria Souza', telefone: null, email: null, documento: null })
     const cot = db.prepare('SELECT * FROM cotacoes WHERE id = ?').get(r.cotacaoId) as Record<string, unknown>
-    expect(cot).toMatchObject({ cliente_id: r.clienteId, produto: 'automovel', etapa: 'nova', retornar_em: '2026-12-24', criado_em: HOJE })
+    expect(cot).toMatchObject({ cliente_id: r.clienteId, produto: 'automovel', etapa: 'enviada', retornar_em: '2026-12-24', criado_em: HOJE })
     const docs = listarDocumentosCotacao(db, r.cotacaoId)
     expect(docs).toHaveLength(2)
     expect(docs.every((d) => d.tipo === 'cotacao' && d.cotacaoId === r.cotacaoId && d.contratoId === null)).toBe(true)
