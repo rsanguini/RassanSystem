@@ -73,3 +73,30 @@ Depois vem **Cancelados** (cancelados e "não renovou"), como antes.
 
 Cliente novo sem telefone nem e-mail ganha o selo **sem contato** na lista de Clientes e na ficha, só para lembrar de
 completar quando der. Quando preenchidos, telefone e e-mail são conferidos (DDD + número, e-mail com @).
+
+## Relatórios (menu **Relatórios**)
+
+Relatório do mês, por cliente e seguro. Escolha o mês (‹ Anterior / Próximo ›), confira na tela e clique em
+**Gerar relatório em PDF**. O PDF (A4, cabeçalho repetido, número de página) vai para `C:\Rassan\Relatórios\Relatorio_AAAA-MM_AAAA-MM-DD-HHMM.pdf`
+e **nunca sobrescreve** outro (no mesmo minuto ganha `-2`). Depois de gerar, a faixa verde tem **Abrir PDF** e **Abrir pasta**;
+a lista "Relatórios já gerados" guarda os anteriores. O mês atual é permitido: vai do dia 1 até hoje e aparece como **parcial**.
+Clientes na Lixeira ficam de fora. Nada sai do computador (sem internet). Os PDFs de relatório não entram no espelho do backup:
+dá para gerá-los de novo a qualquer momento.
+
+Um **bloco por cliente + seguro** (cliente com carro e residência aparece duas vezes, uma depois da outra; ordem por nome sem
+acento, depois pelo produto). Renovações do mesmo seguro ficam no mesmo bloco. Cotações ainda sem contrato (em aberto ou perdidas)
+têm bloco próprio por cliente + produto; PDFs sem seguro nem cotação ficam em "Sem seguro específico".
+
+**De onde vem cada informação** (o que é derivado, por não ter data própria):
+
+- Cotação criada: data da cotação (criada = já enviada ao cliente). Perdida: data do histórico a partir desta versão; cotações
+  perdidas **antes** disso não têm data e usam a data de criação. Fechada: histórico, senão a data de criação do contrato.
+- Contrato novo / renovação concluída: data de cadastro do contrato (renovação = contrato com vigência anterior).
+- Renovação em andamento e "não renovou": só aparecem quando registradas pelo **Registro rápido** (as marcações antigas da tela
+  Renovações não têm data).
+- Cancelamento: pedido e desistência pelo histórico; confirmado pelo histórico, senão pela data de cancelamento do contrato.
+- Sinistro: aberto na data do registro (a data da ocorrência aparece no texto); mudanças de situação pelo histórico;
+  "encerrado" = passou para Pago, Negado ou Encerrado. Sinistros antigos sem histórico só mostram a abertura.
+- PDFs: data em que foram anexados, no seguro, sinistro ou cotação a que pertencem.
+- Planos de saúde: datas de entrada e saída de cada vida; "vidas ativas" é a contagem no último dia do período.
+- Totais: "Cotações abertas no mês" = criadas no mês; "Contratos novos" não contam renovações.

@@ -139,3 +139,12 @@ Final fix wave: re-review Approved (minors: fazerAgora clears ultimaFalha before
 - Renovação em andamento: anotação e retorno nas colunas novas; com retorno, aparece em Renovações mesmo fora da janela de 60 dias.
   Marcar outra situação (sem contato, não renovou) limpa anotação e retorno. "Renovado" continua só por `renovar` (regra M2).
 - Campos novos de `Contrato`/`ItemRenovacao` só aparecem quando preenchidos (objetos antigos iguais aos de antes).
+
+## Relatório mensal em PDF
+
+- `montarRelatorioMensal(db, mes, hoje)` (`src/main/relatorio.ts`) só lê; mês futuro é recusado; mês corrente vai até `hoje` (parcial). Eventos de meses
+  anteriores ao período servem só para a situação (ex.: pedido de cancelamento ainda em aberto).
+- Linha do seguro = contrato + renovações (`renovado_de`); o bloco mostra a vigência em vigor no fim do período.
+- `mudarEtapa` ganhou `hoje` opcional e grava `historico('cotacao','etapa')` para a perda ter data (antes não tinha).
+- PDF: janela escondida (`BrowserWindow`, show:false) carrega um HTML temporário dentro de `Relatórios` (CSP `default-src 'none'`, só `data:`), `printToPDF`
+  A4 com modelo de cabeçalho/rodapé; o temporário é apagado. O renderer só manda mês, hoje e o nome de um relatório da lista.

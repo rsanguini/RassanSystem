@@ -148,7 +148,7 @@ export async function registrarCotacao(db: Db, raiz: string, d: RegistroCotacao,
     if (d.como === 'fechada' && contrato) {
       contratoId = fecharCotacao(db, cot.id, { ...contrato, clienteId, produto: d.produto as Produto }, hoje).id
     } else if (d.como === 'perdida') {
-      mudarEtapa(db, cot.id, 'perdida', motivo)
+      mudarEtapa(db, cot.id, 'perdida', motivo, hoje)
     }
     historico(db, 'cotacao', cot.id, 'registrada', hoje, COMO_COTACAO[d.como])
     return { clienteId, cotacaoId: cot.id, contratoId }

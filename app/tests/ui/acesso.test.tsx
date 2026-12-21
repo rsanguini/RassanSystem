@@ -168,7 +168,7 @@ describe('menu', () => {
     render(<Menu atual="clientes" aoSelecionar={aoSelecionar} />)
     const nomes = screen.getAllByRole('button').map((b) => b.textContent)
     expect(nomes).toEqual([
-      'Novo orçamento', 'Início', 'Planos de saúde', 'Clientes', 'Cotações', 'Renovações', 'Sinistros', 'Cancelamentos', 'Lixeira', 'Configurações'
+      'Novo orçamento', 'Início', 'Planos de saúde', 'Clientes', 'Cotações', 'Renovações', 'Sinistros', 'Cancelamentos', 'Relatórios', 'Lixeira', 'Configurações'
     ])
     expect(screen.getByRole('button', { name: 'Clientes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Início' })).not.toHaveAttribute('aria-current')

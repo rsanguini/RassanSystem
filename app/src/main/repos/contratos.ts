@@ -171,6 +171,12 @@ export function reativarContrato(db: Db, id: number, hoje: string): void {
   })()
 }
 
+/** Todos os contratos (de qualquer cliente), na ordem de cadastro. Para relatórios; quem lista para a tela usa `listarContratos`. */
+export function todosContratos(db: Db): (Contrato & { renovadoDe: number | null })[] {
+  return (db.prepare('SELECT * FROM contratos ORDER BY id').all() as (Linha & { renovado_de: number | null })[])
+    .map((l) => ({ ...paraContrato(l), renovadoDe: l.renovado_de }))
+}
+
 /** Contratos do cliente, mais próximos do vencimento primeiro; cancelados por último. */
 export function listarContratos(db: Db, clienteId: number, hoje: string): ContratoFicha[] {
   const linhas = db.prepare('SELECT * FROM contratos WHERE cliente_id = ?').all(clienteId) as Linha[]

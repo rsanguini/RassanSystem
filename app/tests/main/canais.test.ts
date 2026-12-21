@@ -20,5 +20,12 @@ describe('canais do IPC', () => {
       expect(canais).toContain(n)
       expect(ipc).toMatch(new RegExp(`\\n\\s+${n}: orcamento\\.${n},`))
     }
+    // relatório mensal: todos os canais passam pelo serviço (que recusa antes de entrar) e não recebem caminho
+    for (const n of ['previaRelatorio', 'gerarRelatorioPdf', 'listarRelatorios', 'abrirRelatorio', 'abrirPastaRelatorios']) {
+      expect(canais).toContain(n)
+      expect(ipc).toMatch(new RegExp(`\\n\\s+${n}: relatorios\\.\\w+,`))
+    }
+    expect(ipc).toMatch(/exigirAberto: \(\) => backup\.exigirAberto\(\)[^\n]*\n?[^\n]*imprimir: imprimirHtmlEmPdf/)
+    expect(ipc).toMatch(/raiz: RAIZ_RELATORIOS/)
   })
 })

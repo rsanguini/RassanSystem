@@ -70,9 +70,9 @@ export function criarCotacao(db: Db, d: NovaCotacao, hoje: string): Cotacao {
 
 /**
  * Anda entre nova, enviada e aguardando (qualquer ordem) ou marca como perdida (exige motivo).
- * "Fechada" só por `fecharCotacao`. Fechada e perdida são finais nesta versão.
+ * "Fechada" só por `fecharCotacao`. Fechada e perdida são finais nesta versão. `hoje` (opcional) data a mudança no histórico.
  */
-export function mudarEtapa(db: Db, id: number, etapa: Etapa, motivo?: string): void {
+export function mudarEtapa(db: Db, id: number, etapa: Etapa, motivo?: string, hoje?: string): void {
   if (!Object.hasOwn(ETAPAS, etapa)) throw new ValidacaoCotacao('Etapa inválida.')
   if (etapa === 'fechada') throw new ValidacaoCotacao('Para fechar a cotação, cadastre o contrato (Fechar cotação).')
   const m = (motivo ?? '').trim()
@@ -82,6 +82,11 @@ export function mudarEtapa(db: Db, id: number, etapa: Etapa, motivo?: string): v
     exigirAberta(c)
     exigirClienteAtivo(db, c.clienteId)
     db.prepare('UPDATE cotacoes SET etapa = ?, motivo_perda = ? WHERE id = ?').run(etapa, etapa === 'perdida' ? m : null, id)
+    // com `hoje`, a mudança fica datada no histórico (o relatório mensal usa a data); sem ele, como antes
+    if (hoje !== undefined && dataISOValida(hoje)) {
+      db.prepare('INSERT INTO historico (entidade, entidade_id, evento, detalhe, em) VALUES (?, ?, ?, ?, ?)')
+        .run('cotacao', id, 'etapa', etapa === 'perdida' ? `perdida — ${m}` : etapa, hoje)
+    }
   })()
 }
 

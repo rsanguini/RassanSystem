@@ -1,3 +1,4 @@
+import type { ItemRelatorioGerado, RelatorioMensal, ResultadoGerarRelatorio } from './relatorio'
 import type {
   EdicaoBeneficiario, FiltroPlanosSaude, ItemPlanoSaude, MovimentoSaude, ResumoPlanosSaude,
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
@@ -210,4 +211,13 @@ export interface Api {
   analisarImportacao(): Promise<{ token: string; plano: PlanoImportacao }>
   /** Copia os PDFs do plano conferido. Recusa se o código não for o da última conferência ou se as pastas mudaram. */
   executarImportacao(token: string): Promise<ResultadoImportacao>
+  // Relatório mensal em PDF (só depois de entrar). O renderer manda mês, hoje e, para abrir, o nome de um relatório da lista; nunca caminhos.
+  /** Prévia: o mesmo conteúdo do PDF. `mes` AAAA-MM; o mês corrente vai do dia 1 até `hoje`. */
+  previaRelatorio(mes: string, hoje: string): Promise<RelatorioMensal>
+  /** Gera e grava Relatório_AAAA-MM_<geradoEm>.pdf na pasta Relatórios (nunca sobrescreve). */
+  gerarRelatorioPdf(mes: string, hoje: string): Promise<ResultadoGerarRelatorio>
+  listarRelatorios(): Promise<ItemRelatorioGerado[]>
+  /** `nome` precisa ser um dos devolvidos por listarRelatorios. */
+  abrirRelatorio(nome: string): Promise<void>
+  abrirPastaRelatorios(): Promise<void>
 }

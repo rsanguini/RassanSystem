@@ -16,6 +16,7 @@ import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
 import { NovoOrcamento } from './telas/NovoOrcamento'
 import { PlanosSaude } from './telas/PlanosSaude'
+import { Relatorios } from './telas/Relatorios'
 import { PrimeiroAcesso } from './telas/PrimeiroAcesso'
 import { Renovacoes, type FiltroFaixa } from './telas/Renovacoes'
 import { Sinistros } from './telas/Sinistros'
@@ -103,6 +104,8 @@ function Shell() {
             <Sinistros aoAbrirCliente={abrirCliente} registrarAberto={registrar} />
           ) : atual === 'cancelamentos' ? (
             <Cancelamentos aoAbrirCliente={abrirCliente} registrarAberto={registrar} />
+          ) : atual === 'relatorios' ? (
+            <Relatorios />
           ) : atual === 'lixeira' ? (
             <Lixeira />
           ) : atual === 'importar' ? (

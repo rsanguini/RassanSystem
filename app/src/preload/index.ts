@@ -77,7 +77,12 @@ const api: Api = {
   restaurarSemBanco: chamar('restaurarSemBanco') as Api['restaurarSemBanco'],
   escolherPastaImportacao: chamar('escolherPastaImportacao') as Api['escolherPastaImportacao'],
   analisarImportacao: chamar('analisarImportacao') as Api['analisarImportacao'],
-  executarImportacao: chamar('executarImportacao') as Api['executarImportacao']
+  executarImportacao: chamar('executarImportacao') as Api['executarImportacao'],
+  previaRelatorio: chamar('previaRelatorio') as Api['previaRelatorio'],
+  gerarRelatorioPdf: chamar('gerarRelatorioPdf') as Api['gerarRelatorioPdf'],
+  listarRelatorios: chamar('listarRelatorios') as Api['listarRelatorios'],
+  abrirRelatorio: chamar('abrirRelatorio') as Api['abrirRelatorio'],
+  abrirPastaRelatorios: chamar('abrirPastaRelatorios') as Api['abrirPastaRelatorios']
 }
 
 contextBridge.exposeInMainWorld('api', api)

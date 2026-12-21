@@ -1,7 +1,9 @@
 import { app, dialog, ipcMain, shell } from 'electron'
 import type { Api } from '@/shared/api'
 import { criarServicoAcesso, type ServicoAcesso } from './acesso'
-import { RAIZ_BACKUPS, RAIZ_CLIENTES, RAIZ_DADOS } from './config'
+import { RAIZ_BACKUPS, RAIZ_CLIENTES, RAIZ_DADOS, RAIZ_RELATORIOS } from './config'
+import { criarServicoRelatorios } from './relatorioServico'
+import { imprimirHtmlEmPdf, RECURSOS_RELATORIO } from './relatorioImpressao'
 import { criarServicoBackup, type ServicoBackup } from './servicoBackup'
 import { agoraLocal } from '@/shared/data'
 import { anexarPdf, caminhoDoDocumento, pastaDoCliente } from './arquivos'
@@ -38,7 +40,8 @@ export const CANAIS: (keyof Api)[] = [
   'listarCancelados',
   'obterEstadoBackup', 'fazerBackupAgora', 'escolherPastaExterna', 'removerPastaExterna', 'listarBackups', 'restaurarBackup',
   'listarBackupsSemBanco', 'restaurarSemBanco',
-  'escolherPastaImportacao', 'analisarImportacao', 'executarImportacao'
+  'escolherPastaImportacao', 'analisarImportacao', 'executarImportacao',
+  'previaRelatorio', 'gerarRelatorioPdf', 'listarRelatorios', 'abrirRelatorio', 'abrirPastaRelatorios'
 ]
 
 /** Registra a API no ipcMain e devolve o serviço de acesso (dono do Db aberto) e o de backup. */
@@ -66,8 +69,17 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
       return r.canceled ? [] : r.filePaths
     }
   })
+  const relatorios = criarServicoRelatorios({
+    db, raiz: RAIZ_RELATORIOS, exigirAberto: () => backup.exigirAberto(), agora: () => agoraLocal(),
+    imprimir: imprimirHtmlEmPdf, abrir, recursos: RECURSOS_RELATORIO
+  })
   const api: Api = {
     ...acesso,
+    previaRelatorio: relatorios.previa,
+    gerarRelatorioPdf: relatorios.gerarPdf,
+    listarRelatorios: relatorios.listar,
+    abrirRelatorio: relatorios.abrir,
+    abrirPastaRelatorios: relatorios.abrirPasta,
     escolherPdfs: orcamento.escolherPdfs,
     sugerirClientes: orcamento.sugerirClientes,
     criarOrcamentoRapido: orcamento.criarOrcamentoRapido,
@@ -101,7 +113,7 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     contarInicio: async (hoje) => contarInicio(db(), exigirHoje(hoje)),
     listarCotacoes: async (hoje, f) => listarCotacoes(db(), exigirHoje(hoje), limparFiltro(f)),
     criarCotacao: async (d) => criarCotacao(db(), d, hojeISO()),
-    mudarEtapaCotacao: async (id, etapa, motivo) => mudarEtapa(db(), id, etapa, motivo),
+    mudarEtapaCotacao: async (id, etapa, motivo) => mudarEtapa(db(), id, etapa, motivo, hojeISO()),
     alterarRetornoCotacao: async (id, retornarEm) => alterarRetorno(db(), id, retornarEm),
     fecharCotacao: async (id, contrato) => fecharCotacao(db(), id, contrato, hojeISO()),
     listarDocumentosCotacao: async (id) => listarDocumentosCotacao(db(), id),

@@ -18,3 +18,7 @@ export const RAIZ_BACKUPS =
 
 /** Configuração do backup (pasta do disco externo). Não é segredo; fica em RAIZ_DADOS. */
 export const NOME_CONFIG_BACKUP = 'config-backup.json'
+
+/** Pasta dos relatórios mensais em PDF. No Windows é sempre C:\Rassan\Relatórios; fora dele, só para desenvolvimento. */
+export const RAIZ_RELATORIOS =
+  process.platform === 'win32' ? 'C:\\Rassan\\Relatórios' : join(homedir(), 'Rassan', 'Relatórios')

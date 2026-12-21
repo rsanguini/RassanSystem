@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { formatarPremio } from '@/shared/campos'
 import { dataBR } from '@/shared/data'
 import { TIPOS_PLANO_SAUDE } from '@/shared/produtos'
+import { nomeMes, somarMes } from '@/shared/relatorio'
 import type { ItemMovimentoSaude, ItemPlanoSaude, MovimentoSaude, OrdemPlanosSaude, ResumoPlanosSaude } from '@/shared/tipos'
 import { BarraFiltros, ChipFiltro, SemResultados } from '../componentes/BarraFiltros'
 import { Botao } from '../componentes/Botao'
@@ -10,14 +11,7 @@ import { filtroSaude, PADRAO_SAUDE, useFiltros } from '../filtros'
 import { useHoje } from '../useHoje'
 import { linkCliente } from './Sinistros'
 
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
-/** AAAA-MM → "dezembro de 2026" (só texto, sem Date: nada de fuso) */
-export const nomeMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} de ${mes.slice(0, 4)}`
-/** soma meses a AAAA-MM, cruzando o ano */
-export function somarMes(mes: string, delta: number): string {
-  const total = Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1 + delta
-  return `${String(Math.floor(total / 12)).padStart(4, '0')}-${String((total % 12) + 1).padStart(2, '0')}`
-}
+export { nomeMes, somarMes }
 
 const ROTULO_TIPO = Object.fromEntries(TIPOS_PLANO_SAUDE.map((t) => [t.valor, t.rotulo])) as Record<string, string>
 const FAIXAS = [
