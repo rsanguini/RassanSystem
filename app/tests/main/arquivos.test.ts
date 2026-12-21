@@ -61,7 +61,7 @@ describe('pastaDoCliente', () => {
     const pb = pastaDoCliente(db, raiz, b)
     expect(pa).toBe(join(raiz, 'Maria Silva'))
     expect(pb).toBe(join(raiz, 'Maria Silva (2)'))
-    atualizarCliente(db, a, { tipo: 'pessoa', nome: 'Maria Souza', telefone: '1' }, HOJE)
+    atualizarCliente(db, a, { tipo: 'pessoa', nome: 'Maria Souza', telefone: '11 98888-7771' }, HOJE)
     expect(pastaDoCliente(db, raiz, a)).toBe(pa)
     expect(pastaDoCliente(db, raiz, b)).toBe(pb)
     const c = novo('maria silva')

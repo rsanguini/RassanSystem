@@ -3,6 +3,7 @@ import { createReadStream, readdirSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
 import type { Db } from './banco'
 import { anexarPdf, caminhoDoDocumento } from './arquivos'
+import { CONTATO_PROVISORIO } from '@/shared/campos'
 import { criarCliente } from './repos/clientes'
 import { listarDocumentos } from './repos/documentos'
 import { dataISOValida, hojeISO } from '@/shared/data'
@@ -14,7 +15,7 @@ import type { PdfParaImportar, PlanoImportacao, ResultadoImportacao } from '@/sh
 const PROFUNDIDADE_MAXIMA = 6
 
 /** Contato provisório: o cadastro exige telefone ou e-mail e as pastas antigas não têm nenhum. */
-export const CONTATO_PROVISORIO = 'Não informado'
+export { CONTATO_PROVISORIO }
 const OBS_IMPORTADO = 'Importado das pastas antigas. Falta preencher o telefone ou e-mail.'
 
 const ehPdf = (c: string) => extname(c).toLowerCase() === '.pdf'
@@ -199,7 +200,7 @@ export async function executarImportacao(db: Db, raizClientes: string, plano: Pl
     else {
       try {
         id = criarCliente(
-          db, { tipo: 'pessoa', nome: c.nome, telefone: CONTATO_PROVISORIO, observacao: OBS_IMPORTADO }, hojeISO()
+          db, { tipo: 'pessoa', nome: c.nome, telefone: CONTATO_PROVISORIO, observacao: OBS_IMPORTADO }, hojeISO(), { importacao: true }
         ).id
         existentes.set(k, { id, apagado: false })
         r.clientes++

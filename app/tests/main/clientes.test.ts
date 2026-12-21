@@ -55,7 +55,7 @@ describe('cadastro', () => {
   })
 
   it('sem nome é recusado', () => {
-    expect(() => criarCliente(db, { tipo: 'pessoa', nome: '  ', telefone: '1' }, HOJE)).toThrow('Informe o nome.')
+    expect(() => criarCliente(db, { tipo: 'pessoa', nome: '  ', telefone: '11 98888-7771' }, HOJE)).toThrow('Informe o nome.')
   })
 
   it('atualizar valida do mesmo jeito e grava', () => {
@@ -127,7 +127,7 @@ describe('busca', () => {
     novo('Sem')
     const [sem, zeca] = buscarClientes(db, {}, HOJE)
     expect(sem).toMatchObject({ nome: 'Sem', proximoVencimento: null, faixa: null })
-    expect(zeca).toMatchObject({ proximoVencimento: '2027-01-25', faixa: 'de31a60', telefone: '11 99999-0000' })
+    expect(zeca).toMatchObject({ proximoVencimento: '2027-01-25', faixa: 'de31a60', telefone: '+55 (11) 99999-0000' })
   })
 })
 
@@ -181,5 +181,66 @@ describe('hojeISO', () => {
   it('usa a data local, não UTC', () => {
     expect(hojeISO(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31')
     expect(hojeISO(new Date(2027, 0, 1, 0, 1))).toBe('2027-01-01')
+  })
+})
+
+describe('campos preenchidos têm de estar completos e válidos (servidor)', () => {
+  const MSG_TEL = 'Telefone incompleto. Use DDD + número, ex.: (11) 91234-5678'
+  const cria = (extra: object) => () => criarCliente(db, { tipo: 'pessoa', nome: 'Ana', telefone: '11 98888-7777', ...extra }, HOJE)
+
+  it('telefone incompleto ou sem DDD é recusado com a mensagem', () => {
+    expect(cria({ telefone: '11 9888' })).toThrow(MSG_TEL)
+    expect(cria({ telefone: '98888-7777' })).toThrow(MSG_TEL)
+    expect(cria({ telefone: '1' })).toThrow(MSG_TEL)
+    expect(cria({ telefone: '(11) 81234-5678' })).toThrow(MSG_TEL)
+  })
+
+  it('telefone válido (com ou sem +55) é guardado formatado', () => {
+    expect(cria({ telefone: '11912345678' })().telefone).toBe('+55 (11) 91234-5678')
+    expect(cria({ telefone: '+55 (11) 1234-5678' })().telefone).toBe('+55 (11) 1234-5678')
+    expect(cria({ telefone: '5511912345678' })().telefone).toBe('+55 (11) 91234-5678')
+  })
+
+  it('CPF e CNPJ: incompleto, inválido e dígitos repetidos', () => {
+    expect(cria({ documento: '123.456' })).toThrow('CPF incompleto')
+    expect(cria({ documento: '123.456.789-10' })).toThrow('CPF inválido')
+    expect(cria({ documento: '111.111.111-11' })).toThrow('CPF inválido')
+    const emp = (documento: string) => () => criarCliente(db, { tipo: 'empresa', nome: 'ACME', email: 'a@acme.com', documento }, HOJE)
+    expect(emp('11.222')).toThrow('CNPJ incompleto')
+    expect(emp('11.222.333/0001-82')).toThrow('CNPJ inválido')
+    expect(emp('11222333000181')().documento).toBe('11.222.333/0001-81')
+    // o tipo manda: CNPJ numa pessoa é recusado
+    expect(cria({ documento: '11.222.333/0001-81' })).toThrow('CPF inválido')
+  })
+
+  it('CPF é guardado formatado e os dígitos continuam em documento_digitos', () => {
+    const c = cria({ documento: '12345678909' })()
+    expect(c.documento).toBe('123.456.789-09')
+    expect(db.prepare('SELECT documento_digitos d FROM clientes WHERE id = ?').get(c.id)).toEqual({ d: '12345678909' })
+  })
+
+  it('e-mail inválido é recusado', () => {
+    expect(cria({ email: 'ana@' })).toThrow('E-mail inválido')
+    expect(cria({ email: 'ana@x.com' })().email).toBe('ana@x.com')
+  })
+
+  it('edição: campo legado inválido que não mudou continua salvando; ao mudar, valida', () => {
+    const id = Number(db.prepare(
+      "INSERT INTO clientes (nome, tipo, documento, documento_digitos, telefone, criado_em) VALUES ('Velho', 'pessoa', '123', '123', '1199', '2025-01-01')"
+    ).run().lastInsertRowid)
+    const mesmo = { tipo: 'pessoa' as const, nome: 'Velho Silva', documento: '123', telefone: '1199' }
+    expect(atualizarCliente(db, id, mesmo, HOJE)).toMatchObject({ nome: 'Velho Silva', telefone: '1199', documento: '123' })
+    expect(() => atualizarCliente(db, id, { ...mesmo, telefone: '11999' }, HOJE)).toThrow(MSG_TEL)
+    expect(() => atualizarCliente(db, id, { ...mesmo, documento: '1234' }, HOJE)).toThrow('CPF incompleto')
+    expect(atualizarCliente(db, id, { ...mesmo, telefone: '11988887777' }, HOJE).telefone).toBe('+55 (11) 98888-7777')
+  })
+
+  it('o contato provisório só passa pelo caminho de importação', () => {
+    expect(() => criarCliente(db, { tipo: 'pessoa', nome: 'X', telefone: 'Não informado' }, HOJE)).toThrow(MSG_TEL)
+    const c = criarCliente(db, { tipo: 'pessoa', nome: 'X', telefone: 'Não informado' }, HOJE, { importacao: true })
+    expect(c.telefone).toBe('Não informado')
+    // e abrir/salvar de novo sem mexer no telefone continua funcionando
+    expect(atualizarCliente(db, c.id, { tipo: 'pessoa', nome: 'X', telefone: 'Não informado', observacao: 'ok' }, HOJE).observacao).toBe('ok')
+    expect(() => criarCliente(db, { tipo: 'pessoa', nome: 'Y', telefone: '11 98888-7777' }, HOJE, { importacao: true })).toThrow()
   })
 })

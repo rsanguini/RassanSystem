@@ -28,7 +28,7 @@ beforeEach(async () => {
   mkdirSync(externa)
   acesso = criarServicoAcesso(dados)
   await acesso.criarAcesso('senha-bem-forte')
-  criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Ana', telefone: '1' }, '2026-12-20')
+  criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Ana', telefone: '11 98888-7771' }, '2026-12-20')
   agora = '2026-12-20T12:30'
 })
 afterEach(() => {
@@ -77,7 +77,7 @@ describe('criarServicoBackup', () => {
   it('restaurar: guarda o estado atual, troca o banco e deixa fechado para reiniciar', async () => {
     const s = servico()
     await s.fazerAgora()
-    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Bia', telefone: '1' }, '2026-12-20')
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Bia', telefone: '11 98888-7771' }, '2026-12-20')
     agora = '2026-12-20T16:00'
     await s.restaurar('local:2026-12-20-1230')
     expect(acesso.aberto()).toBe(false)
@@ -126,7 +126,7 @@ describe('restaurar sem banco (tela de entrada)', () => {
     const s = servico()
     s.definirPastaExterna(externa)
     await s.fazerAgora()
-    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Bia', telefone: '1' }, '2026-12-20')
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Bia', telefone: '11 98888-7771' }, '2026-12-20')
     acesso.fechar()
     agora = '2026-12-20T16:00'
     return s
@@ -171,7 +171,7 @@ describe('restaurar sem banco (tela de entrada)', () => {
     rmSync(dados, { recursive: true, force: true })
     acesso = criarServicoAcesso(dados)
     const { codigoRecuperacao } = await acesso.criarAcesso('senha-bem-forte')
-    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Ana', telefone: '1' }, '2026-12-20')
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Ana', telefone: '11 98888-7771' }, '2026-12-20')
     const s = servico()
     await s.fazerAgora()
     acesso.fechar()
@@ -248,7 +248,7 @@ describe('restaurar sem banco com chaves.json de outro acesso', () => {
     rmSync(dados, { recursive: true, force: true })
     acesso = criarServicoAcesso(dados)
     await acesso.criarAcesso(senha)
-    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Errado', telefone: '1' }, '2026-12-20')
+    criarCliente(acesso.obterDb(), { tipo: 'pessoa', nome: 'Errado', telefone: '11 98888-7771' }, '2026-12-20')
     acesso.fechar()
     agora = '2026-12-20T16:00'
   }

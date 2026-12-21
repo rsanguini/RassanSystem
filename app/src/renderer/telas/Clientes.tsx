@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { exibirDocumento, exibirTelefone } from '@/shared/campos'
 import { dataBR, hojeISO } from '@/shared/data'
 import type { FiltroClientes, ResumoCliente, TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
@@ -112,8 +113,8 @@ export function Clientes({ abrirId = null }: ClientesProps = {}) {
                   </button>
                 </td>
                 <td style={{ padding: '6px 14px' }}>{ROTULO_TIPO[c.tipo]}</td>
-                <td style={{ padding: '6px 14px' }}>{c.documento ?? '—'}</td>
-                <td style={{ padding: '6px 14px' }}>{c.telefone ?? '—'}</td>
+                <td style={{ padding: '6px 14px' }}>{c.documento ? exibirDocumento(c.documento) : '—'}</td>
+                <td style={{ padding: '6px 14px' }}>{c.telefone ? exibirTelefone(c.telefone) : '—'}</td>
                 <td style={{ padding: '6px 14px' }}>
                   {c.proximoVencimento && c.faixa ? (
                     <span>

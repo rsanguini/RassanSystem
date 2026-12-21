@@ -193,7 +193,7 @@ describe('executarImportacao', () => {
     const r = await executarImportacao(db, raiz, plano())
     expect(r).toMatchObject({ clientes: 0, pdfs: 1 })
     expect(clientes()).toHaveLength(1)
-    expect(clientes()[0].telefone).toBe('11 98888-7777') // não mexe nos dados do cliente existente
+    expect(clientes()[0].telefone).toBe('+55 (11) 98888-7777') // não mexe nos dados do cliente existente
     expect(listarDocumentos(db, existente.id)).toHaveLength(2)
   })
 
@@ -217,7 +217,7 @@ describe('executarImportacao', () => {
   })
 
   it('cliente na Lixeira com o mesmo nome: não ressuscita nem cria outro; vai para o resultado', async () => {
-    const c = criarCliente(db, { tipo: 'pessoa', nome: 'Maria Silva', telefone: '1' }, HOJE)
+    const c = criarCliente(db, { tipo: 'pessoa', nome: 'Maria Silva', telefone: '11 98888-7771' }, HOJE)
     moverParaLixeira(db, c.id, HOJE)
     pdf(orc, 'Maria Silva', 'a.pdf')
     pdf(orc, 'Bia', 'b.pdf')

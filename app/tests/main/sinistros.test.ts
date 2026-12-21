@@ -131,7 +131,7 @@ describe('mudarSituacaoSinistro', () => {
 describe('listarSinistros', () => {
   it('traz cliente, produto e seguradora e deixa de fora clientes na Lixeira', () => {
     const s = sin()
-    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
+    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '11 98888-7771' }, HOJE).id
     const cz = criarContrato(db, { clienteId: z, produto: 'celular', seguradora: 'Azul', fim: '2027-01-01' }, HOJE).id
     abrirSinistro(db, { contratoId: cz, data: '2026-12-01', tipo: 'Tela' }, HOJE)
     moverParaLixeira(db, z, HOJE)
@@ -193,7 +193,7 @@ describe('PDFs de sinistro', () => {
 
   it('recusa sinistro de outro cliente e sinistro inexistente', async () => {
     const s = sin()
-    const b = criarCliente(db, { tipo: 'pessoa', nome: 'Bia', telefone: '2' }, HOJE).id
+    const b = criarCliente(db, { tipo: 'pessoa', nome: 'Bia', telefone: '11 98888-7772' }, HOJE).id
     const base = { sinistroId: s.id, origem: pdf('a.pdf'), tipo: 'outro' as const, data: '2026-12-11', seguradora: 'Porto' }
     await expect(anexarPdf(db, raiz, { ...base, clienteId: b })).rejects.toThrow(/Sinistro não encontrado para este cliente/)
     await expect(anexarPdf(db, raiz, { ...base, clienteId, sinistroId: 9999 })).rejects.toThrow(/Sinistro não encontrado/)
@@ -203,7 +203,7 @@ describe('PDFs de sinistro', () => {
 
 describe('listarCancelados', () => {
   const novo = (nome: string, extra: Partial<NovoContrato> = {}) => {
-    const c = criarCliente(db, { tipo: 'pessoa', nome, telefone: '1' }, HOJE).id
+    const c = criarCliente(db, { tipo: 'pessoa', nome, telefone: '11 98888-7771' }, HOJE).id
     return { clienteId: c, id: criarContrato(db, { clienteId: c, produto: 'celular', seguradora: 'Azul', fim: '2027-01-10', ...extra }, HOJE).id }
   }
 

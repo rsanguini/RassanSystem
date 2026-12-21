@@ -1,4 +1,5 @@
 import type { Db } from '../banco'
+import { erroDocumento, erroPlaca, mascaraCnpj, normalizarPlaca } from '@/shared/campos'
 import { dataISOValida } from '@/shared/data'
 import { diasParaVencer, faixaVencimento } from '@/shared/dominio'
 import { CAMPOS_PRODUTO } from '@/shared/produtos'
@@ -53,7 +54,6 @@ function paraContrato(l: Linha): Contrato {
 }
 
 const vazioNulo = (s?: string) => (s && s.trim() ? s.trim() : null)
-const normPlaca = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 export function historicoContrato(db: Db, id: number, evento: string, em: string, detalhe: string | null = null) {
   db.prepare('INSERT INTO historico (entidade, entidade_id, evento, detalhe, em) VALUES (?, ?, ?, ?, ?)').run(
@@ -80,7 +80,15 @@ function validarCampos(produto: Produto, entrada: Record<string, string> | undef
     if (def.tipo === 'opcoes' && !def.opcoes?.some((o) => o.valor === v)) {
       throw new ValidacaoContrato(`${def.rotulo}: opção inválida.`)
     }
-    campos[chave] = chave === 'placa' ? normPlaca(v) : v
+    if (chave === 'placa') {
+      const e = erroPlaca(v)
+      if (e) throw new ValidacaoContrato(e)
+      campos[chave] = normalizarPlaca(v)
+    } else if (chave === 'cnpj') {
+      const e = erroDocumento(v, 'empresa')
+      if (e) throw new ValidacaoContrato(e)
+      campos[chave] = mascaraCnpj(v)
+    } else campos[chave] = v
   }
   for (const def of defs) {
     if (def.obrigatorio && !campos[def.chave]) throw new ValidacaoContrato(`Informe: ${def.rotulo}.`)

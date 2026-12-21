@@ -69,7 +69,7 @@ describe('listarRenovaveis', () => {
   it('exclui contratos cancelados e contratos de clientes na Lixeira', () => {
     const cancelado = ctr('2027-01-10')
     cancelarContrato(db, cancelado.id, HOJE, 'Preço')
-    const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
+    const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '11 98888-7771' }, HOJE).id
     const doOutro = criarContrato(db, { clienteId: outro, produto: 'vida', seguradora: 'X', fim: '2027-01-11' }, HOJE)
     moverParaLixeira(db, outro, HOJE)
     const ok = ctr('2027-01-12')
@@ -218,7 +218,7 @@ describe('contarInicio', () => {
     const ins = (etapa: string, cid = clienteId) =>
       db.prepare("INSERT INTO cotacoes (cliente_id, produto, origem, etapa, retornar_em, criado_em) VALUES (?, 'automovel', 'whatsapp', ?, ?, ?)").run(cid, etapa, HOJE, HOJE)
     for (const e of ['nova', 'enviada', 'aguardando', 'fechada', 'perdida']) ins(e)
-    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
+    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '11 98888-7771' }, HOJE).id
     ins('nova', z)
     moverParaLixeira(db, z, HOJE)
     expect(contarCotacoesParaRetornar(db, HOJE)).toBe(3)

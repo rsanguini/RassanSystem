@@ -68,7 +68,7 @@ describe('criarCotacao', () => {
     expect(erro(() => cot({ produto: 'foguete' }))).toBeInstanceOf(ValidacaoCotacao)
     expect(erro(() => cot({ origem: 'telefone' }))).toBeInstanceOf(ValidacaoCotacao)
     expect(erro(() => cot({}, 9999))).toBeInstanceOf(ValidacaoCotacao)
-    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
+    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '11 98888-7771' }, HOJE).id
     moverParaLixeira(db, z, HOJE)
     expect(erro(() => cot({}, z))?.message).toMatch(/Lixeira/)
   })
@@ -159,7 +159,7 @@ describe('fecharCotacao', () => {
   })
 
   it('recusa cotação já encerrada, cliente ou produto diferentes, e contrato inválido (sem deixar nada)', () => {
-    const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Outro', telefone: '2' }, HOJE).id
+    const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Outro', telefone: '11 98888-7772' }, HOJE).id
     const c = cot()
     expect(erro(() => fecharCotacao(db, c.id, contratoDe({ clienteId: outro }), HOJE))).toBeInstanceOf(ValidacaoCotacao)
     expect(erro(() => fecharCotacao(db, c.id, contratoDe({ produto: 'celular', camposProduto: {} }), HOJE))).toBeInstanceOf(ValidacaoCotacao)
@@ -234,7 +234,7 @@ describe('listarCotacoes', () => {
   })
 
   it('exclui clientes na Lixeira', () => {
-    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
+    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '11 98888-7771' }, HOJE).id
     cot({}, z)
     cot()
     moverParaLixeira(db, z, HOJE)
@@ -253,7 +253,7 @@ describe('anexarPdf com cotacaoId', () => {
   })
 
   it('recusa cotação de outro cliente, cotação inexistente e cotacaoId junto com contratoId', async () => {
-    const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Outro', telefone: '2' }, HOJE).id
+    const outro = criarCliente(db, { tipo: 'pessoa', nome: 'Outro', telefone: '11 98888-7772' }, HOJE).id
     const c = cot()
     const base = { origem: pdf('y.pdf'), tipo: 'cotacao' as const, data: HOJE, seguradora: 'P' }
     await expect(anexarPdf(db, raiz, { ...base, clienteId: outro, cotacaoId: c.id })).rejects.toThrow(/Cotação não encontrada/)
@@ -286,7 +286,7 @@ describe('contarCotacoesParaRetornar', () => {
     cot({ retornarEm: '2026-12-21' })
     const p = cot({ retornarEm: '2026-12-01' })
     mudarEtapa(db, p.id, 'perdida', 'x')
-    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '1' }, HOJE).id
+    const z = criarCliente(db, { tipo: 'pessoa', nome: 'Zé', telefone: '11 98888-7771' }, HOJE).id
     cot({ retornarEm: '2026-12-01' }, z)
     moverParaLixeira(db, z, HOJE)
     expect(contarCotacoesParaRetornar(db, HOJE)).toBe(2)

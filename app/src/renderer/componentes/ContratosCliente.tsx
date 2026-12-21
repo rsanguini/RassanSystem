@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { exibirDocumento, exibirPlaca } from '@/shared/campos'
 import { dataBR, hojeISO } from '@/shared/data'
 import type { FaixaVencimento } from '@/shared/dominio'
 import { CAMPOS_PRODUTO } from '@/shared/produtos'
@@ -227,7 +228,7 @@ export function ContratosCliente({ clienteId }: { clienteId: number }) {
               <p style={{ margin: 0, lineHeight: 1.6 }}>
                 {extras.map(({ d, v }) => {
                   const op = d.opcoes?.find((o) => o.valor === v)?.rotulo
-                  return `${d.rotulo}: ${op ?? (d.tipo === 'data' ? dataBR(v) : v)}`
+                  return `${d.rotulo}: ${op ?? (d.tipo === 'data' ? dataBR(v) : d.chave === 'placa' ? exibirPlaca(v) : d.chave === 'cnpj' ? exibirDocumento(v) : v)}`
                 }).join(' · ')}
               </p>
             )}

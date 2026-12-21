@@ -56,6 +56,15 @@ describe('criarContrato', () => {
     expect(historico(c.id)).toEqual([{ evento: 'criado', detalhe: null, em: HOJE }])
   })
 
+  it('placa e CNPJ preenchidos têm de ser válidos', () => {
+    expect(erro(() => criarContrato(db, auto({ camposProduto: { placa: 'AB-12' } }), HOJE))).toBeInstanceOf(ValidacaoContrato)
+    expect(criarContrato(db, auto({ camposProduto: { placa: 'abc1234' } }), HOJE).camposProduto.placa).toBe('ABC1234')
+    const emp = (cnpj: string) => () => criarContrato(db, { ...auto(), produto: 'empresarial', camposProduto: { cnpj } }, HOJE)
+    expect(emp('11.222')).toThrow('CNPJ incompleto')
+    expect(emp('11.222.333/0001-82')).toThrow('CNPJ inválido')
+    expect(emp('11222333000181')().camposProduto.cnpj).toBe('11.222.333/0001-81')
+  })
+
   it('a placa gravada é achada na busca de clientes', () => {
     criarContrato(db, auto({ camposProduto: { placa: 'abc 1d23' } }), HOJE)
     expect(buscarClientes(db, { texto: 'ABC-1D23' }, HOJE).map((c) => c.id)).toEqual([clienteId])

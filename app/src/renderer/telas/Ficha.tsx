@@ -1,16 +1,27 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import {
+  erroDocumento, erroEmail, erroTelefone, exibirDocumento, exibirTelefone, mascaraDocumento, mascaraTelefone, soDigitos
+} from '@/shared/campos'
 import type { Cliente, NovoCliente, TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
+import { CampoMascarado } from '../componentes/CampoMascarado'
 import { ContratosCliente } from '../componentes/ContratosCliente'
 import { DocumentosCliente } from '../componentes/DocumentosCliente'
+import { limparErro } from '../componentes/FormContrato'
 import { Confirmar } from '../componentes/Confirmar'
 
 const campo: CSSProperties = { height: 48, border: '1px solid #CFC7BB', borderRadius: 10, padding: '0 14px', fontSize: 16, fontFamily: 'inherit', color: '#1B2733', background: '#fff', width: '100%' }
 const rotulo: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 15, fontWeight: 600, color: '#1B2733' }
 const cartao: CSSProperties = { background: '#fff', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }
-const soDigitos = (s: string) => s.replace(/\D/g, '')
 
 const VAZIO: NovoCliente = { tipo: 'pessoa', nome: '', documento: '', telefone: '', email: '', observacao: '' }
+
+type Aviso = { tipo: 'sucesso' | 'erro' | 'pendencias'; texto: string }
+const ESTILO_AVISO: Record<Aviso['tipo'], CSSProperties> = {
+  sucesso: { background: '#E3F3E8', color: '#1E6B3A', border: '1px solid #1E6B3A' },
+  erro: { background: '#FBE5E3', color: '#A4261C', border: '1px solid #A4261C' },
+  pendencias: { background: '#FCEFD3', color: '#7A4B00', border: '1px solid #A88E71' }
+}
 
 export interface FichaProps {
   /** null = cadastro de cliente novo */
@@ -22,36 +33,45 @@ export interface FichaProps {
 export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
   const [cliente, setCliente] = useState<Cliente | null>(null)
   const [dados, setDados] = useState<NovoCliente>(VAZIO)
+  /** o que cada campo mostrava ao abrir: só o que mudou em relação a isso é validado (dado legado abre e salva) */
+  const [inicial, setInicial] = useState({ tipo: 'pessoa' as TipoCliente, documento: '', telefone: '', email: '' })
   const [carregando, setCarregando] = useState(id !== null)
-  const [erro, setErro] = useState('')
-  const [salvo, setSalvo] = useState(false)
+  const [aviso, setAviso] = useState<Aviso | null>(null)
+  const [tentou, setTentou] = useState(false)
+  /** cliente acabou de ser criado: mostra o bloco "Próximo passo" */
+  const [proximoPasso, setProximoPasso] = useState(false)
   const [duplicado, setDuplicado] = useState<Cliente | null>(null)
   /** dígitos do documento para os quais o aviso de duplicado já foi mostrado */
   const [avisado, setAvisado] = useState('')
   const [confirmando, setConfirmando] = useState(false)
+  const carregadoId = useRef<number | null>(null)
+  const avisoRef = useRef<HTMLDivElement>(null)
 
   function aplicar(c: Cliente) {
+    carregadoId.current = c.id
     setCliente(c)
-    setDados({
-      tipo: c.tipo, nome: c.nome, documento: c.documento ?? '', telefone: c.telefone ?? '',
+    const d = {
+      tipo: c.tipo, nome: c.nome, documento: exibirDocumento(c.documento), telefone: exibirTelefone(c.telefone),
       email: c.email ?? '', observacao: c.observacao ?? ''
-    })
+    }
+    setDados(d)
+    setInicial({ tipo: d.tipo, documento: d.documento, telefone: d.telefone, email: d.email })
   }
 
   useEffect(() => {
-    if (id === null) return
+    if (id === null || carregadoId.current === id) return
     let ativo = true
     window.api
       .obterCliente(id)
       .then((c) => {
         if (!ativo) return
         if (c) aplicar(c)
-        else setErro('Cliente não encontrado.')
+        else setAviso({ tipo: 'erro', texto: 'Cliente não encontrado.' })
         setCarregando(false)
       })
       .catch(() => {
         if (!ativo) return
-        setErro('Não foi possível abrir o cliente.')
+        setAviso({ tipo: 'erro', texto: 'Não foi possível abrir o cliente.' })
         setCarregando(false)
       })
     return () => {
@@ -59,35 +79,59 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
     }
   }, [id])
 
-  const mudar = (parcial: Partial<NovoCliente>) => {
-    setDados((d) => ({ ...d, ...parcial }))
-    setSalvo(false)
+  // o aviso de sucesso ou de erro recebe o foco; o de campos faltando deixa o foco no primeiro campo com erro
+  useEffect(() => {
+    if (aviso && aviso.tipo !== 'pendencias') avisoRef.current?.focus()
+  }, [aviso])
+
+  const mudar = (parcial: Partial<NovoCliente>) => setDados((d) => ({ ...d, ...parcial }))
+
+  const telefone = dados.telefone ?? ''
+  const email = dados.email ?? ''
+  const documento = dados.documento ?? ''
+  const tipoMudou = dados.tipo !== inicial.tipo
+  const erros = {
+    nome: dados.nome.trim() ? '' : 'Informe o nome.',
+    documento: documento !== inicial.documento || tipoMudou ? erroDocumento(documento, dados.tipo) : '',
+    telefone:
+      (telefone !== inicial.telefone ? erroTelefone(telefone) : '') ||
+      (!telefone.trim() && !email.trim() ? 'Informe um telefone ou e-mail.' : ''),
+    email: email !== inicial.email ? erroEmail(email) : ''
   }
+  const ROTULOS = {
+    nome: 'Nome', documento: dados.tipo === 'empresa' ? 'CNPJ' : 'CPF', telefone: 'Telefone', email: 'E-mail'
+  }
+  const ORDEM = ['nome', 'documento', 'telefone', 'email'] as const
+  const invalidos = ORDEM.filter((k) => erros[k])
 
   /** Só consulta quando o documento tem dígitos e mudou em relação ao salvo. */
   async function verificarDuplicado(): Promise<Cliente | null> {
-    const doc = dados.documento ?? ''
-    if (!soDigitos(doc)) return null
-    if (cliente && soDigitos(cliente.documento ?? '') === soDigitos(doc)) return null
+    if (!soDigitos(documento)) return null
+    if (cliente && soDigitos(cliente.documento ?? '') === soDigitos(documento)) return null
     try {
-      return await window.api.buscarDuplicado(doc, id ?? undefined)
+      return await window.api.buscarDuplicado(documento, cliente?.id)
     } catch {
       return null
     }
   }
 
   async function aoSair() {
+    if (erros.documento) return
     const dup = await verificarDuplicado()
     setDuplicado(dup)
-    setAvisado(dup ? soDigitos(dados.documento ?? '') : '')
+    setAvisado(dup ? soDigitos(documento) : '')
   }
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
-    setErro('')
-    if (!dados.nome.trim()) return setErro('Informe o nome.')
-    if (!dados.telefone?.trim() && !dados.email?.trim()) return setErro('Informe um telefone ou e-mail.')
-    const digitos = soDigitos(dados.documento ?? '')
+    setTentou(true)
+    if (invalidos.length) {
+      setAviso({ tipo: 'pendencias', texto: `Faltam ajustes: ${invalidos.map((k) => ROTULOS[k]).join(', ')}.` })
+      document.getElementById(`ficha-${invalidos[0]}`)?.focus()
+      return
+    }
+    setAviso(null)
+    const digitos = soDigitos(documento)
     if (digitos && avisado !== digitos) {
       // o aviso aparece antes de salvar; o segundo clique segue em frente
       const dup = await verificarDuplicado()
@@ -97,48 +141,84 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
         return
       }
     }
+    const editando = cliente !== null
     try {
-      if (id === null) {
+      if (!cliente) {
         const novo = await window.api.criarCliente(dados)
+        aplicar(novo)
+        setProximoPasso(true)
+        setAviso({ tipo: 'sucesso', texto: `Cliente criado: ${novo.nome}` })
         aoSalvarNovo(novo.id)
       } else {
-        aplicar(await window.api.atualizarCliente(id, dados))
-        setDuplicado(null)
-        setSalvo(true)
+        aplicar(await window.api.atualizarCliente(cliente.id, dados))
+        setAviso({ tipo: 'sucesso', texto: 'Alterações salvas' })
       }
+      setDuplicado(null)
+      setTentou(false)
     } catch (err) {
-      setErro(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '') : 'Não foi possível salvar.')
+      setAviso({ tipo: 'erro', texto: limparErro(err, editando ? 'Não foi possível salvar as alterações.' : 'Não foi possível criar o cliente.') })
     }
   }
 
   async function moverParaLixeira() {
-    if (id === null) return
+    if (!cliente) return
     setConfirmando(false)
     try {
-      await window.api.moverParaLixeira(id)
+      await window.api.moverParaLixeira(cliente.id)
       aoVoltar()
     } catch {
-      setErro('Não foi possível mover para a Lixeira.')
+      setAviso({ tipo: 'erro', texto: 'Não foi possível mover para a Lixeira.' })
     }
   }
 
   if (carregando) return <p style={{ color: '#5B6672' }}>Carregando…</p>
+
+  const secoes = cliente && (
+    <>
+      <ContratosCliente clienteId={cliente.id} />
+      <DocumentosCliente clienteId={cliente.id} />
+    </>
+  )
 
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 820 }}>
       <div>
         <Botao variante="secundario" onClick={aoVoltar}>← Voltar para Clientes</Botao>
       </div>
+      {aviso && (
+        <div
+          ref={avisoRef}
+          tabIndex={-1}
+          role={aviso.tipo === 'sucesso' ? 'status' : 'alert'}
+          style={{ padding: '14px 18px', borderRadius: 12, fontSize: 16, fontWeight: 700, outline: 'none', ...ESTILO_AVISO[aviso.tipo] }}
+        >
+          {aviso.texto}
+        </div>
+      )}
+
       <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, color: '#004182' }}>
         {cliente ? cliente.nome : 'Novo cliente'}
       </h2>
       {cliente && (
         <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.6 }}>
           {cliente.tipo === 'empresa' ? 'Empresa' : 'Pessoa'}
-          {cliente.documento ? ` · ${cliente.documento}` : ''}
-          {cliente.telefone ? ` · ${cliente.telefone}` : ''}
+          {cliente.documento ? ` · ${exibirDocumento(cliente.documento)}` : ''}
+          {cliente.telefone ? ` · ${exibirTelefone(cliente.telefone)}` : ''}
           {cliente.email ? ` · ${cliente.email}` : ''}
         </p>
+      )}
+
+      {cliente && proximoPasso && (
+        <section
+          aria-labelledby="proximo-passo"
+          style={{ border: '2px solid #A88E71', borderRadius: 14, padding: 20, display: 'flex', flexDirection: 'column', gap: 16, background: '#FBF8F3' }}
+        >
+          <h3 id="proximo-passo" style={{ margin: 0, fontSize: 18, color: '#004182' }}>Próximo passo: anexar PDFs e adicionar contrato</h3>
+          <p style={{ margin: 0, color: '#5B6672', lineHeight: 1.6 }}>
+            Guarde o PDF da cotação e, se o seguro já foi fechado, cadastre o contrato. Dá para fazer depois.
+          </p>
+          {secoes}
+        </section>
       )}
 
       <form onSubmit={salvar} style={cartao} noValidate>
@@ -147,43 +227,44 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
           Tipo
           <select
             value={dados.tipo}
-            onChange={(e) => mudar({ tipo: e.target.value as TipoCliente })}
+            onChange={(e) => {
+              const tipo = e.target.value as TipoCliente
+              mudar({ tipo, documento: mascaraDocumento(documento, tipo) })
+              setDuplicado(null)
+              setAvisado('')
+            }}
             style={campo}
           >
             <option value="pessoa">Pessoa</option>
             <option value="empresa">Empresa</option>
           </select>
         </label>
-        <label style={rotulo}>
-          Nome
-          <input value={dados.nome} onChange={(e) => mudar({ nome: e.target.value })} style={campo} />
-        </label>
-        <label style={rotulo}>
-          CPF/CNPJ
-          <input
-            value={dados.documento}
-            onChange={(e) => {
-              mudar({ documento: e.target.value })
-              setDuplicado(null)
-              setAvisado('')
-            }}
-            onBlur={() => void aoSair()}
-            style={campo}
-          />
-        </label>
+        <CampoMascarado
+          id="ficha-nome" rotulo="Nome" valor={dados.nome} aoMudar={(v) => mudar({ nome: v })}
+          erro={erros.nome} mostrarErro={tentou}
+        />
+        <CampoMascarado
+          id="ficha-documento" rotulo={ROTULOS.documento} valor={documento} inputMode="numeric"
+          placeholder={dados.tipo === 'empresa' ? '00.000.000/0000-00' : '000.000.000-00'}
+          mascara={(v) => mascaraDocumento(v, dados.tipo)}
+          aoMudar={(v) => { mudar({ documento: v }); setDuplicado(null); setAvisado('') }}
+          aoSair={() => void aoSair()}
+          erro={erros.documento} mostrarErro={tentou}
+        />
         {duplicado && (
           <p role="status" style={{ margin: 0, padding: '10px 14px', borderRadius: 10, background: '#FCEFD3', color: '#7A4B00', fontWeight: 600 }}>
             Já existe um cliente com este CPF/CNPJ: {duplicado.nome}
           </p>
         )}
-        <label style={rotulo}>
-          Telefone
-          <input value={dados.telefone} onChange={(e) => mudar({ telefone: e.target.value })} style={campo} />
-        </label>
-        <label style={rotulo}>
-          E-mail
-          <input value={dados.email} onChange={(e) => mudar({ email: e.target.value })} style={campo} />
-        </label>
+        <CampoMascarado
+          id="ficha-telefone" rotulo="Telefone" valor={telefone} inputMode="tel" placeholder="+55 (11) 91234-5678"
+          mascara={mascaraTelefone} aoMudar={(v) => mudar({ telefone: v })}
+          erro={erros.telefone} mostrarErro={tentou}
+        />
+        <CampoMascarado
+          id="ficha-email" rotulo="E-mail" valor={email} inputMode="email" placeholder="nome@empresa.com.br"
+          aoMudar={(v) => mudar({ email: v })} erro={erros.email} mostrarErro={tentou}
+        />
         <label style={rotulo}>
           Observação
           <textarea
@@ -194,8 +275,6 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
           />
         </label>
         <p style={{ margin: 0, fontSize: 14, color: '#5B6672' }}>Só o nome e um contato (telefone ou e-mail) são obrigatórios.</p>
-        {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontSize: 15, fontWeight: 600 }}>{erro}</p>}
-        {salvo && <p role="status" style={{ margin: 0, color: '#1E6B3A', fontWeight: 600 }}>Dados salvos.</p>}
         <div>
           <Botao type="submit">Salvar</Botao>
         </div>
@@ -203,8 +282,7 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
 
       {cliente && (
         <>
-          <ContratosCliente clienteId={cliente.id} />
-          <DocumentosCliente clienteId={cliente.id} />
+          {!proximoPasso && secoes}
           <div>
             <Botao variante="perigo" onClick={() => setConfirmando(true)}>Mover para a Lixeira</Botao>
           </div>

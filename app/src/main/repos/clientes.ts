@@ -1,4 +1,7 @@
 import type { Db } from '../banco'
+import {
+  CONTATO_PROVISORIO, erroDocumento, erroEmail, erroTelefone, mascaraDocumento, mascaraTelefone
+} from '@/shared/campos'
 import { diasParaVencer, faixaVencimento } from '@/shared/dominio'
 import type { Cliente, FiltroClientes, NovoCliente, ResumoCliente } from '@/shared/tipos'
 
@@ -34,14 +37,32 @@ const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 const normPlaca = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const vazioNulo = (s?: string) => (s && s.trim() ? s.trim() : null)
 
-function validar(d: NovoCliente) {
+/** `anterior`: o que já está guardado (edição). Campo que não mudou não é revalidado: dado legado ou importado abre e salva. */
+function validar(d: NovoCliente, anterior?: Cliente | null, confiavel = false) {
   const nome = (d.nome ?? '').trim()
   if (!nome) throw new ValidacaoCliente('Informe o nome.')
   if (d.tipo !== 'pessoa' && d.tipo !== 'empresa') throw new ValidacaoCliente('Informe se é pessoa ou empresa.')
-  const telefone = vazioNulo(d.telefone)
-  const email = vazioNulo(d.email)
+  let telefone = vazioNulo(d.telefone)
+  let email = vazioNulo(d.email)
   if (!telefone && !email) throw new ValidacaoCliente('Informe um telefone ou e-mail.')
-  const documento = vazioNulo(d.documento)
+  let documento = vazioNulo(d.documento)
+
+  if (!confiavel) {
+    if (telefone && telefone !== anterior?.telefone) {
+      const e = erroTelefone(telefone)
+      if (e) throw new ValidacaoCliente(e)
+      telefone = mascaraTelefone(telefone)
+    }
+    if (email && email !== anterior?.email) {
+      const e = erroEmail(email)
+      if (e) throw new ValidacaoCliente(e)
+    }
+    if (documento && (documento !== anterior?.documento || d.tipo !== anterior?.tipo)) {
+      const e = erroDocumento(documento, d.tipo)
+      if (e) throw new ValidacaoCliente(e)
+      documento = mascaraDocumento(documento, d.tipo)
+    }
+  }
   return {
     nome, tipo: d.tipo, telefone, email, documento,
     documentoDigitos: documento ? soDigitos(documento) || null : null,
@@ -60,9 +81,14 @@ export function obterCliente(db: Db, id: number): Cliente | null {
   return l ? paraCliente(l) : null
 }
 
-/** `hoje` vira a data de criação. Exige nome e um contato; documento repetido NÃO é erro (ver achaDuplicado). */
-export function criarCliente(db: Db, d: NovoCliente, hoje: string): Cliente {
-  const v = validar(d)
+/**
+ * `hoje` vira a data de criação. Exige nome e um contato; documento repetido NÃO é erro (ver achaDuplicado).
+ * Telefone, e-mail e CPF/CNPJ preenchidos têm de estar completos e válidos; são guardados já formatados.
+ * `opcoes.importacao`: caminho confiável do importador, que grava o contato provisório (CONTATO_PROVISORIO).
+ */
+export function criarCliente(db: Db, d: NovoCliente, hoje: string, opcoes: { importacao?: boolean } = {}): Cliente {
+  if (opcoes.importacao && d.telefone !== CONTATO_PROVISORIO) throw new ValidacaoCliente('Importação só grava o contato provisório.')
+  const v = validar(d, null, opcoes.importacao === true)
   return db.transaction(() => {
     const r = db.prepare(
       `INSERT INTO clientes (nome, tipo, documento, documento_digitos, telefone, email, observacao, criado_em)
@@ -75,7 +101,7 @@ export function criarCliente(db: Db, d: NovoCliente, hoje: string): Cliente {
 }
 
 export function atualizarCliente(db: Db, id: number, d: NovoCliente, hoje: string): Cliente {
-  const v = validar(d)
+  const v = validar(d, obterCliente(db, id))
   return db.transaction(() => {
     const r = db.prepare(
       `UPDATE clientes SET nome=?, tipo=?, documento=?, documento_digitos=?, telefone=?, email=?, observacao=?

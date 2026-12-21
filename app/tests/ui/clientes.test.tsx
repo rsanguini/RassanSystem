@@ -111,7 +111,7 @@ describe('cadastro', () => {
     await u.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() =>
       expect(a.criarCliente).toHaveBeenCalledWith({
-        tipo: 'pessoa', nome: 'Maria', documento: '', telefone: '11 97777-6666', email: '', observacao: ''
+        tipo: 'pessoa', nome: 'Maria', documento: '', telefone: '+55 (11) 97777-6666', email: '', observacao: ''
       })
     )
   })
@@ -120,11 +120,11 @@ describe('cadastro', () => {
     const a = instalar({ buscarDuplicado: vi.fn().mockResolvedValue(clienteJoao) })
     const u = await abrirNovo()
     await u.type(screen.getByLabelText('Nome'), 'Outro João')
-    await u.type(screen.getByLabelText('Telefone'), '11 1')
-    await u.type(screen.getByLabelText('CPF/CNPJ'), '12345678909')
+    await u.type(screen.getByLabelText('Telefone'), '1198888 7777')
+    await u.type(screen.getByLabelText('CPF'), '12345678909')
     await u.tab()
     expect(await screen.findByText('Já existe um cliente com este CPF/CNPJ: João Silva')).toBeInTheDocument()
-    expect(a.buscarDuplicado).toHaveBeenCalledWith('12345678909', undefined)
+    expect(a.buscarDuplicado).toHaveBeenCalledWith('123.456.789-09', undefined)
     await u.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(a.criarCliente).toHaveBeenCalledTimes(1))
   })
@@ -133,8 +133,8 @@ describe('cadastro', () => {
     const a = instalar({ buscarDuplicado: vi.fn().mockResolvedValue(clienteJoao) })
     const u = await abrirNovo()
     await u.type(screen.getByLabelText('Nome'), 'Outro')
-    await u.type(screen.getByLabelText('Telefone'), '1')
-    await u.type(screen.getByLabelText('CPF/CNPJ'), '12345678909{Enter}')
+    await u.type(screen.getByLabelText('Telefone'), '11988887777')
+    await u.type(screen.getByLabelText('CPF'), '12345678909{Enter}')
     expect(await screen.findByText('Já existe um cliente com este CPF/CNPJ: João Silva')).toBeInTheDocument()
     expect(a.criarCliente).not.toHaveBeenCalled()
     await u.click(screen.getByRole('button', { name: 'Salvar' }))

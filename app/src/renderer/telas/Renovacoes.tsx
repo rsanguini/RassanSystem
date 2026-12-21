@@ -7,7 +7,9 @@ import {
   PRODUTOS, SITUACOES_RENOVACAO, type ItemRenovacao, type NovaVigencia, type Produto, type SituacaoRenovacao
 } from '@/shared/tipos'
 import { Confirmar } from '../componentes/Confirmar'
-import { lerPremio, limparErro } from '../componentes/FormContrato'
+import { formatarPremio, lerPremio } from '@/shared/campos'
+import { CampoMascarado } from '../componentes/CampoMascarado'
+import { limparErro } from '../componentes/FormContrato'
 import { COR_FAIXA, textoDias } from '../faixas'
 import { useHoje } from '../useHoje'
 
@@ -246,10 +248,14 @@ function NovaVigenciaForm({ item, aoFechar, aoSalvar }: { item: ItemRenovacao; a
   const [seguradora, setSeguradora] = useState(item.seguradora)
   const [premio, setPremio] = useState('')
   const [erro, setErro] = useState('')
+  const [tentou, setTentou] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  const valorPremio = lerPremio(premio)
+  const premioInvalido = valorPremio !== undefined && (!Number.isFinite(valorPremio) || valorPremio < 0)
 
   async function salvar() {
     setErro('')
+    setTentou(true)
     if (!inicio) return setErro('Informe o início da nova vigência.')
     if (!fim) return setErro('Informe o fim da nova vigência.')
     if (inicio > fim) return setErro('O início da vigência não pode ser depois do fim.')
@@ -291,10 +297,11 @@ function NovaVigenciaForm({ item, aoFechar, aoSalvar }: { item: ItemRenovacao; a
           Seguradora
           <input value={seguradora} onChange={(e) => setSeguradora(e.target.value)} style={campo} />
         </label>
-        <label style={rotuloCampo}>
-          Prêmio (R$)
-          <input inputMode="decimal" value={premio} onChange={(e) => setPremio(e.target.value)} style={campo} />
-        </label>
+        <CampoMascarado
+          id="renovar-premio" rotulo="Prêmio (R$)" inputMode="decimal" valor={premio} aoMudar={setPremio}
+          formatarAoSair={(v) => { const n = lerPremio(v); return n === undefined || !Number.isFinite(n) || n < 0 ? v : formatarPremio(n) }}
+          erro={premioInvalido ? 'Prêmio: informe um valor de zero ou mais.' : ''} mostrarErro={tentou}
+        />
         {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
       </div>
     </Confirmar>
