@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { exibirDocumento, exibirTelefone } from '@/shared/campos'
+import { SeloSemContato } from '../componentes/SeloSemContato'
 import { dataBR, hojeISO } from '@/shared/data'
 import type { FiltroClientes, ResumoCliente, TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
@@ -111,6 +112,7 @@ export function Clientes({ abrirId = null }: ClientesProps = {}) {
                   >
                     {c.nome}
                   </button>
+                  {c.semContato && <> <SeloSemContato /></>}
                 </td>
                 <td style={{ padding: '6px 14px' }}>{ROTULO_TIPO[c.tipo]}</td>
                 <td style={{ padding: '6px 14px' }}>{c.documento ? exibirDocumento(c.documento) : '—'}</td>

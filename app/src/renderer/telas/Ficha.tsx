@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import {
-  erroDocumento, erroEmail, erroTelefone, exibirDocumento, exibirTelefone, mascaraDocumento, mascaraTelefone, soDigitos
+  erroDocumento, erroEmail, erroTelefone, exibirDocumento, exibirTelefone, mascaraDocumento, mascaraTelefone, semContato, soDigitos
 } from '@/shared/campos'
 import type { Cliente, NovoCliente, TipoCliente } from '@/shared/tipos'
 import { Botao } from '../componentes/Botao'
 import { CampoMascarado } from '../componentes/CampoMascarado'
 import { ContratosCliente } from '../componentes/ContratosCliente'
 import { DocumentosCliente } from '../componentes/DocumentosCliente'
+import { SeloSemContato } from '../componentes/SeloSemContato'
 import { limparErro } from '../componentes/FormContrato'
 import { Confirmar } from '../componentes/Confirmar'
 
@@ -93,9 +94,7 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
   const erros = {
     nome: dados.nome.trim() ? '' : 'Informe o nome.',
     documento: documento !== inicial.documento || tipoMudou ? erroDocumento(documento, dados.tipo) : '',
-    telefone:
-      (telefone !== inicial.telefone ? erroTelefone(telefone) : '') ||
-      (!telefone.trim() && !email.trim() ? 'Informe um telefone ou e-mail.' : ''),
+    telefone: telefone !== inicial.telefone ? erroTelefone(telefone) : '',
     email: email !== inicial.email ? erroEmail(email) : ''
   }
   const ROTULOS = {
@@ -205,6 +204,7 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
           {cliente.documento ? ` · ${exibirDocumento(cliente.documento)}` : ''}
           {cliente.telefone ? ` · ${exibirTelefone(cliente.telefone)}` : ''}
           {cliente.email ? ` · ${cliente.email}` : ''}
+          {semContato(cliente.telefone, cliente.email) && <> · <SeloSemContato /></>}
         </p>
       )}
 
@@ -274,7 +274,7 @@ export function Ficha({ id, aoVoltar, aoSalvarNovo }: FichaProps) {
             style={{ ...campo, height: 'auto', padding: 14, resize: 'vertical' }}
           />
         </label>
-        <p style={{ margin: 0, fontSize: 14, color: '#5B6672' }}>Só o nome e um contato (telefone ou e-mail) são obrigatórios.</p>
+        <p style={{ margin: 0, fontSize: 14, color: '#5B6672' }}>Só o nome é obrigatório. Sem telefone nem e-mail, o cliente fica marcado como "sem contato".</p>
         <div>
           <Botao type="submit">Salvar</Botao>
         </div>

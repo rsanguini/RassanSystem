@@ -11,11 +11,11 @@ import type { Cliente, ResumoCliente } from '@/shared/tipos'
 
 const joao: ResumoCliente = {
   id: 1, nome: 'João Silva', tipo: 'pessoa', documento: '123.456.789-09', telefone: '11 98888-7777',
-  proximoVencimento: '2027-01-10', faixa: 'ate30'
+  proximoVencimento: '2027-01-10', faixa: 'ate30', semContato: false
 }
 const acme: ResumoCliente = {
   id: 2, nome: 'ACME Ltda', tipo: 'empresa', documento: null, telefone: null,
-  proximoVencimento: null, faixa: null
+  proximoVencimento: null, faixa: null, semContato: true
 }
 const clienteJoao: Cliente = {
   id: 1, nome: 'João Silva', tipo: 'pessoa', documento: '123.456.789-09', telefone: '11 98888-7777',
@@ -92,14 +92,30 @@ describe('cadastro', () => {
     return u
   }
 
-  it('exige nome e um contato antes de chamar a API', async () => {
+  it('exige só o nome antes de chamar a API (contato é opcional)', async () => {
     const a = instalar()
     const u = await abrirNovo()
     await u.click(screen.getByRole('button', { name: 'Salvar' }))
     expect(await screen.findByText('Informe o nome.')).toBeInTheDocument()
+    expect(screen.queryByText('Informe um telefone ou e-mail.')).not.toBeInTheDocument()
+    expect(a.criarCliente).not.toHaveBeenCalled()
+  })
+
+  it('salva só com o nome, sem telefone nem e-mail', async () => {
+    const a = instalar()
+    const u = await abrirNovo()
     await u.type(screen.getByLabelText('Nome'), 'Maria')
     await u.click(screen.getByRole('button', { name: 'Salvar' }))
-    expect(await screen.findByText('Informe um telefone ou e-mail.')).toBeInTheDocument()
+    await waitFor(() => expect(a.criarCliente).toHaveBeenCalledWith(expect.objectContaining({ nome: 'Maria', telefone: '', email: '' })))
+  })
+
+  it('telefone preenchido pela metade continua sendo recusado', async () => {
+    const a = instalar()
+    const u = await abrirNovo()
+    await u.type(screen.getByLabelText('Nome'), 'Maria')
+    await u.type(screen.getByLabelText('Telefone'), '11 9777')
+    await u.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText(/Telefone incompleto/)).toBeInTheDocument()
     expect(a.criarCliente).not.toHaveBeenCalled()
   })
 
@@ -139,6 +155,37 @@ describe('cadastro', () => {
     expect(a.criarCliente).not.toHaveBeenCalled()
     await u.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(a.criarCliente).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('selo "sem contato"', () => {
+  it('aparece na lista só para quem não tem telefone nem e-mail', async () => {
+    instalar()
+    render(<Clientes />)
+    await screen.findByText('ACME Ltda')
+    expect(screen.getAllByText('sem contato')).toHaveLength(1)
+    const linhaAcme = screen.getByText('ACME Ltda').closest('tr')!
+    expect(within(linhaAcme).getByText('sem contato')).toBeInTheDocument()
+    const linhaJoao = screen.getByText('João Silva').closest('tr')!
+    expect(within(linhaJoao).queryByText('sem contato')).not.toBeInTheDocument()
+  })
+
+  it('aparece no cabeçalho da ficha do cliente sem telefone e sem e-mail', async () => {
+    instalar({ obterCliente: vi.fn().mockResolvedValue({ ...clienteJoao, telefone: null, email: null }) })
+    const u = userEvent.setup()
+    render(<Clientes />)
+    await u.click(await screen.findByRole('button', { name: 'João Silva' }))
+    await screen.findByRole('heading', { name: 'João Silva' })
+    expect(await screen.findByText('sem contato')).toBeInTheDocument()
+  })
+
+  it('não aparece na ficha de quem tem contato', async () => {
+    instalar()
+    const u = userEvent.setup()
+    render(<Clientes />)
+    await u.click(await screen.findByRole('button', { name: 'João Silva' }))
+    await screen.findByRole('heading', { name: 'João Silva' })
+    expect(screen.queryByText('sem contato')).not.toBeInTheDocument()
   })
 })
 

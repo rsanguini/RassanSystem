@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   cepValido, cnpjValido, cpfValido, dataBRParaISO, emailValido, erroCep, erroDocumento, erroEmail, erroPlaca, erroTelefone,
   exibirDocumento, exibirPlaca, exibirTelefone, formatarPremio, lerPremio, mascaraCep, mascaraCnpj, mascaraCpf,
-  mascaraData, mascaraDocumento, mascaraPlaca, mascaraTelefone, normalizarPlaca, placaValida, telefoneValido
+  mascaraData, mascaraDocumento, mascaraPlaca, mascaraTelefone, normalizarPlaca, placaValida, semContato, telefoneValido,
+  CONTATO_PROVISORIO
 } from '@/shared/campos'
 
 describe('telefone', () => {
@@ -222,5 +223,19 @@ describe('data digitada', () => {
     expect(dataBRParaISO('31/04/2027')).toBeNull()
     expect(dataBRParaISO('12/03/27')).toBeNull()
     expect(dataBRParaISO('')).toBeNull()
+  })
+})
+
+describe('semContato', () => {
+  it('é verdade sem telefone e sem e-mail, ou só com o contato provisório da importação', () => {
+    expect(semContato(null, null)).toBe(true)
+    expect(semContato('', '  ')).toBe(true)
+    expect(semContato(undefined, undefined)).toBe(true)
+    expect(semContato(CONTATO_PROVISORIO, null)).toBe(true)
+  })
+  it('é falso com telefone ou e-mail de verdade', () => {
+    expect(semContato('+55 (11) 98888-7777', null)).toBe(false)
+    expect(semContato(null, 'a@b.com')).toBe(false)
+    expect(semContato(CONTATO_PROVISORIO, 'a@b.com')).toBe(false)
   })
 })

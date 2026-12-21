@@ -177,6 +177,8 @@ export interface ResumoCliente {
   tipo: TipoCliente
   documento: string | null
   telefone: string | null
+  /** sem telefone e sem e-mail: a lista mostra o selo "sem contato" */
+  semContato: boolean
   /** fim mais próximo entre os contratos ativos (pode estar vencido); null se não há contrato ativo */
   proximoVencimento: string | null
   faixa: import('./dominio').FaixaVencimento | null
@@ -279,6 +281,58 @@ export interface NovoDocumento {
   tipo: TipoDocumento
   data: string
   seguradora: string
+}
+
+// ---- Orçamento rápido ----
+/** PDF escolhido na caixa de diálogo do main: o renderer só vê o nome e um código de uso único (nunca o caminho). */
+export interface PdfEscolhido {
+  token: string
+  nome: string
+}
+
+/** Cliente existente sugerido enquanto se digita o nome. */
+export interface SugestaoCliente {
+  id: number
+  nome: string
+  documento: string | null
+  /** produto da cotação ou do contrato mais recente, para distinguir homônimos */
+  produto: Produto | null
+  /** o nome bate exatamente (sem acento, caixa nem espaços repetidos) com o digitado */
+  exato: boolean
+}
+
+export interface ResultadoSugestoes {
+  sugestoes: SugestaoCliente[]
+  /** há um cliente na Lixeira com exatamente este nome (não é reutilizado) */
+  naLixeira: boolean
+}
+
+/** Pedido do orçamento rápido. `pdfs` são os códigos de `escolherPdfs` (no main-puro, caminhos). */
+export interface NovoOrcamentoRapido {
+  /** cliente existente (escolhido na lista); vale mais que `nome` */
+  clienteId?: number
+  /** cliente novo: só o nome é gravado */
+  nome?: string
+  /** confirma criar outro cliente mesmo havendo um com o mesmo nome */
+  criarOutro?: boolean
+  produto: Produto
+  /** opcional: entra no nome do arquivo */
+  seguradora?: string
+  /** padrão: WhatsApp */
+  origem?: OrigemCotacao
+  pdfs: string[]
+}
+
+export interface ResultadoOrcamentoRapido {
+  clienteId: number
+  clienteNome: string
+  clienteCriado: boolean
+  cotacaoId: number
+  produto: Produto
+  /** PDFs copiados e registrados */
+  anexados: number
+  /** PDFs que não foram anexados (a cotação fica salva mesmo assim) */
+  falhas: { nome: string; motivo: string }[]
 }
 
 // ---- Importação das pastas antigas ----

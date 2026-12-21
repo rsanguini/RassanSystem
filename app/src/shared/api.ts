@@ -1,6 +1,6 @@
 import type {
   Beneficiario, Cliente, ContagemInicio, Contrato, ContratoFicha, Documento, FiltroClientes, ItemLixeira, NovoBeneficiario, NovoCliente,
-  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, PlanoImportacao, ResultadoImportacao, ResumoCliente, SituacaoRenovacao
+  Cotacao, Etapa, ItemCotacao, NovaCotacao, ItemRenovacao, ItemSinistro, ItemCancelado, NovoSinistro, Sinistro, SituacaoSinistro, NovaVigencia, NovoContrato, NovoDocumento, NovoOrcamentoRapido, PdfEscolhido, PlanoImportacao, ResultadoOrcamentoRapido, ResultadoSugestoes, ResultadoImportacao, ResumoCliente, SituacaoRenovacao
 } from './tipos'
 
 /** chaves_ausentes: chaves.json não existe (o banco existe); chaves_invalidas: existe mas está estragado */
@@ -118,6 +118,17 @@ export interface Api {
   listarDocumentos(clienteId: number): Promise<Documento[]>
   abrirPdf(documentoId: number): Promise<void>
   abrirPastaCliente(clienteId: number): Promise<void>
+  // Novo orçamento (fluxo rápido). O renderer só recebe nome + código de uso único dos PDFs; o caminho fica no main.
+  /** Abre a caixa "Escolher arquivos" (vários PDFs). Lista vazia se cancelou. Só depois de entrar. */
+  escolherPdfs(): Promise<PdfEscolhido[]>
+  /** Clientes (fora da Lixeira) cujo nome contém o texto; avisa se há um na Lixeira com o mesmo nome. */
+  sugerirClientes(texto: string): Promise<ResultadoSugestoes>
+  /**
+   * Cliente (existente ou novo só com o nome) + cotação + PDFs numa só ação. `hoje` vem do renderer (useHoje).
+   * Se um PDF falhar a cotação fica salva e o resultado lista os que falharam. Recusa nome igual ao de cliente existente
+   * sem `criarOutro`.
+   */
+  criarOrcamentoRapido(dados: NovoOrcamentoRapido, hoje: string): Promise<ResultadoOrcamentoRapido>
   // Início e Renovações. `hoje` vem do relógio local do renderer (useHoje); o main não lê o relógio para listar/contar.
   listarRenovaveis(hoje: string): Promise<ItemRenovacao[]>
   marcarRenovacao(contratoId: number, situacao: SituacaoRenovacao): Promise<void>

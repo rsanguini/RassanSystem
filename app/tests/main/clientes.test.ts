@@ -11,6 +11,7 @@ import {
 import {
   esvaziarVencidos, listarLixeira, moverParaLixeira, restaurarCliente
 } from '@/main/repos/lixeira'
+import { CONTATO_PROVISORIO } from '@/shared/campos'
 import { hojeISO } from '@/shared/data'
 
 let pasta: string
@@ -47,11 +48,33 @@ describe('cadastro', () => {
     expect(criarCliente(db, { tipo: 'empresa', nome: 'ACME', email: 'a@acme.com' }, HOJE).nome).toBe('ACME')
   })
 
-  it('sem contato é recusado', () => {
-    expect(() => criarCliente(db, { tipo: 'pessoa', nome: 'Sem Contato' }, HOJE)).toThrow(ValidacaoCliente)
-    expect(() => criarCliente(db, { tipo: 'pessoa', nome: 'X', telefone: '  ', email: '' }, HOJE)).toThrow(
-      'Informe um telefone ou e-mail.'
-    )
+  it('sem contato é permitido (velocidade): telefone e e-mail ficam nulos', () => {
+    const c = criarCliente(db, { tipo: 'pessoa', nome: 'Sem Contato' }, HOJE)
+    expect(c).toMatchObject({ nome: 'Sem Contato', telefone: null, email: null })
+    const d = criarCliente(db, { tipo: 'pessoa', nome: 'X', telefone: '  ', email: '' }, HOJE)
+    expect(d).toMatchObject({ telefone: null, email: null })
+  })
+
+  it('contato preenchido continua validado (telefone incompleto é recusado)', () => {
+    expect(() => criarCliente(db, { tipo: 'pessoa', nome: 'Y', telefone: '11 9888' }, HOJE)).toThrow(ValidacaoCliente)
+    expect(() => criarCliente(db, { tipo: 'pessoa', nome: 'Y', email: 'sem-arroba' }, HOJE)).toThrow(ValidacaoCliente)
+  })
+
+  it('a edição também aceita limpar o contato', () => {
+    const c = criarCliente(db, { tipo: 'pessoa', nome: 'Z', telefone: '11 98888-7777' }, HOJE)
+    const a = atualizarCliente(db, c.id, { tipo: 'pessoa', nome: 'Z', telefone: '', email: '' }, HOJE)
+    expect(a).toMatchObject({ telefone: null, email: null })
+  })
+
+  it('o resumo da lista marca semContato (sem telefone e e-mail, ou só o contato provisório)', () => {
+    criarCliente(db, { tipo: 'pessoa', nome: 'Aa Sem' }, HOJE)
+    criarCliente(db, { tipo: 'pessoa', nome: 'Bb Com', telefone: '11 98888-7777' }, HOJE)
+    criarCliente(db, { tipo: 'pessoa', nome: 'Cc Email', email: 'c@c.com' }, HOJE)
+    criarCliente(db, { tipo: 'pessoa', nome: 'Dd Importado', telefone: CONTATO_PROVISORIO }, HOJE, { importacao: true })
+    const r = buscarClientes(db, {}, HOJE)
+    expect(r.map((x) => [x.nome, x.semContato])).toEqual([
+      ['Aa Sem', true], ['Bb Com', false], ['Cc Email', false], ['Dd Importado', true]
+    ])
   })
 
   it('sem nome é recusado', () => {
@@ -60,7 +83,7 @@ describe('cadastro', () => {
 
   it('atualizar valida do mesmo jeito e grava', () => {
     const c = novo('Ana')
-    expect(() => atualizarCliente(db, c.id, { tipo: 'pessoa', nome: 'Ana' }, HOJE)).toThrow(ValidacaoCliente)
+    expect(() => atualizarCliente(db, c.id, { tipo: 'pessoa', nome: '  ' }, HOJE)).toThrow(ValidacaoCliente)
     const r = atualizarCliente(db, c.id, { tipo: 'empresa', nome: 'Ana ME', email: 'a@a.com', observacao: 'ok' }, HOJE)
     expect(r).toMatchObject({ tipo: 'empresa', nome: 'Ana ME', telefone: null, observacao: 'ok' })
   })

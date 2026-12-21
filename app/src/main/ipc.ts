@@ -17,6 +17,7 @@ import {
   abrirSinistro, listarCancelados, listarSinistros, listarSinistrosDoContrato, mudarSituacaoSinistro
 } from './repos/sinistros'
 import { criarSessaoImportacao } from './importador'
+import { criarServicoOrcamento } from './orcamentoIpc'
 import { listarLixeira, moverParaLixeira, restaurarCliente } from './repos/lixeira'
 
 export const CANAIS: (keyof Api)[] = [
@@ -25,7 +26,7 @@ export const CANAIS: (keyof Api)[] = [
   'moverParaLixeira', 'listarLixeira', 'restaurarCliente',
   'listarContratos', 'criarContrato', 'cancelarContrato', 'reativarContrato',
   'listarBeneficiarios', 'adicionarBeneficiario', 'darSaidaBeneficiario',
-  'escolherPdf', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente',
+  'escolherPdf', 'escolherPdfs', 'sugerirClientes', 'criarOrcamentoRapido', 'anexarPdf', 'listarDocumentos', 'abrirPdf', 'abrirPastaCliente',
   'listarRenovaveis', 'marcarRenovacao', 'renovar', 'contarInicio',
   'listarCotacoes', 'criarCotacao', 'mudarEtapaCotacao', 'alterarRetornoCotacao', 'fecharCotacao', 'listarDocumentosCotacao',
   'abrirSinistro', 'mudarSituacaoSinistro', 'listarSinistros', 'listarSinistrosDoContrato', 'listarDocumentosSinistro',
@@ -50,8 +51,21 @@ export function registrarIpc(): { acesso: ServicoAcesso; backup: ServicoBackup }
     const erro = await shell.openPath(caminho)
     if (erro) throw new Error('Não foi possível abrir. Confira se o arquivo ainda está na pasta.')
   }
+  const orcamento = criarServicoOrcamento({
+    db, raizClientes: RAIZ_CLIENTES, exigirAberto: () => backup.exigirAberto(),
+    // vários PDFs de uma vez; o renderer só recebe nomes e códigos de uso único (nunca caminhos)
+    escolherArquivos: async () => {
+      const r = await dialog.showOpenDialog({
+        title: 'Escolher PDFs', properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF', extensions: ['pdf'] }]
+      })
+      return r.canceled ? [] : r.filePaths
+    }
+  })
   const api: Api = {
     ...acesso,
+    escolherPdfs: orcamento.escolherPdfs,
+    sugerirClientes: orcamento.sugerirClientes,
+    criarOrcamentoRapido: orcamento.criarOrcamentoRapido,
     listarClientes: async (f, hoje) => buscarClientes(db(), f, hoje),
     obterCliente: async (id) => obterCliente(db(), id),
     criarCliente: async (d) => criarCliente(db(), d, hojeISO()),

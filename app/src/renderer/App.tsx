@@ -9,6 +9,7 @@ import { Importar } from './telas/Importar'
 import { Inicio } from './telas/Inicio'
 import { Lixeira } from './telas/Lixeira'
 import { Login } from './telas/Login'
+import { NovoOrcamento } from './telas/NovoOrcamento'
 import { PrimeiroAcesso } from './telas/PrimeiroAcesso'
 import { Renovacoes, type FiltroFaixa } from './telas/Renovacoes'
 import { Sinistros } from './telas/Sinistros'
@@ -55,7 +56,10 @@ function Shell() {
               aoAbrirRenovacoes={(f) => { setFaixa(f); ir('renovacoes') }}
               aoAbrirCotacoes={() => ir('cotacoes')}
               aoAbrirConfiguracoes={() => ir('config')}
+              aoNovoOrcamento={() => ir('novo')}
             />
+          ) : atual === 'novo' ? (
+            <NovoOrcamento aoAbrirCliente={(id) => { setClienteAberto(id); ir('clientes') }} />
           ) : atual === 'renovacoes' ? (
             <Renovacoes
               faixaInicial={faixa}

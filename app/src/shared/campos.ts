@@ -3,8 +3,14 @@ import type { TipoCliente } from './tipos'
 
 export const soDigitos = (s: string) => s.replace(/\D/g, '')
 
-/** Contato provisório do importador: o cadastro exige telefone ou e-mail e as pastas antigas não têm nenhum. */
+/** Contato provisório do importador: as pastas antigas não têm telefone nem e-mail. Conta como "sem contato". */
 export const CONTATO_PROVISORIO = 'Não informado'
+
+/** Cliente sem telefone e sem e-mail de verdade (vazio ou só o contato provisório da importação): ganha o selo "sem contato". */
+export function semContato(telefone?: string | null, email?: string | null): boolean {
+  const tel = (telefone ?? '').trim()
+  return (!tel || tel === CONTATO_PROVISORIO) && !(email ?? '').trim()
+}
 
 // ---- Telefone ----
 export const MSG_TELEFONE = 'Telefone incompleto. Use DDD + número, ex.: (11) 91234-5678'

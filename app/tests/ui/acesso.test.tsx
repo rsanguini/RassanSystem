@@ -168,12 +168,14 @@ describe('menu', () => {
     render(<Menu atual="clientes" aoSelecionar={aoSelecionar} />)
     const nomes = screen.getAllByRole('button').map((b) => b.textContent)
     expect(nomes).toEqual([
-      'Início', 'Clientes', 'Cotações', 'Renovações', 'Sinistros', 'Cancelamentos', 'Lixeira', 'Configurações'
+      'Novo orçamento', 'Início', 'Clientes', 'Cotações', 'Renovações', 'Sinistros', 'Cancelamentos', 'Lixeira', 'Configurações'
     ])
     expect(screen.getByRole('button', { name: 'Clientes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: 'Início' })).not.toHaveAttribute('aria-current')
     await u.click(screen.getByRole('button', { name: 'Lixeira' }))
     expect(aoSelecionar).toHaveBeenCalledWith('lixeira')
+    await u.click(screen.getByRole('button', { name: 'Novo orçamento' }))
+    expect(aoSelecionar).toHaveBeenCalledWith('novo')
   })
 
   it('Configurações abre a tela de backup (não há mais telas "Em construção")', async () => {

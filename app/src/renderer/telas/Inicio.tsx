@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { dataBR } from '@/shared/data'
 import type { ContagemInicio } from '@/shared/tipos'
 import type { EstadoBackup } from '@/shared/api'
+import { Botao } from '../componentes/Botao'
 import { useHoje } from '../useHoje'
 import type { FiltroFaixa } from './Renovacoes'
 
@@ -11,6 +12,8 @@ export interface InicioProps {
   aoAbrirCotacoes: () => void
   /** abre Configurações (botão no aviso do disco externo) */
   aoAbrirConfiguracoes?: () => void
+  /** botão principal: abre o Novo orçamento */
+  aoNovoOrcamento?: () => void
 }
 
 /** Avisos de backup para o Início (vazio se está tudo em dia). */
@@ -39,7 +42,7 @@ export function avisosBackup(e: EstadoBackup): { texto: string; forte: boolean; 
 const cartao: CSSProperties = { flex: '1 1 220px', background: '#fff', border: '1px solid #E5DFD6', borderRadius: 14, padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }
 const botaoCartao: CSSProperties = { minHeight: 44, background: 'none', border: 0, padding: 0, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', color: '#1B2733' }
 
-export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoes }: InicioProps) {
+export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoes, aoNovoOrcamento }: InicioProps) {
   const hoje = useHoje()
   const [n, setN] = useState<ContagemInicio | null>(null)
   const [erro, setErro] = useState('')
@@ -77,6 +80,11 @@ export function Inicio({ aoAbrirRenovacoes, aoAbrirCotacoes, aoAbrirConfiguracoe
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <p style={{ margin: 0, color: '#5B6672' }}>Hoje é {dataBR(hoje)}.</p>
+      {aoNovoOrcamento && (
+        <div>
+          <Botao onClick={aoNovoOrcamento} style={{ minHeight: 48, height: 48, padding: '0 28px' }}>+ Novo orçamento</Botao>
+        </div>
+      )}
       {erro && <p role="alert" style={{ margin: 0, color: '#A4261C', fontWeight: 600 }}>{erro}</p>}
       {avisos.map((aviso, i) => (
         <div

@@ -23,7 +23,7 @@ function instalar(itens: ItemCotacao[], sobre: Record<string, unknown> = {}) {
     alterarRetornoCotacao: vi.fn().mockResolvedValue(undefined),
     fecharCotacao: vi.fn().mockResolvedValue({ id: 5 }),
     listarDocumentosCotacao: vi.fn().mockResolvedValue([]),
-    listarClientes: vi.fn().mockResolvedValue([{ id: 10, nome: 'Ana Souza', tipo: 'pessoa', documento: null, telefone: '1', proximoVencimento: null, faixa: null }]),
+    listarClientes: vi.fn().mockResolvedValue([{ id: 10, nome: 'Ana Souza', tipo: 'pessoa', documento: null, telefone: '1', semContato: false, proximoVencimento: null, faixa: null }]),
     escolherPdf: vi.fn().mockResolvedValue('C:\\Downloads\\c.pdf'),
     anexarPdf: vi.fn().mockResolvedValue(doc),
     abrirPdf: vi.fn().mockResolvedValue(undefined),

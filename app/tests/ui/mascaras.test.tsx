@@ -15,7 +15,7 @@ const legado: Cliente = {
   email: null, observacao: null, criadoEm: '2026-01-01', apagadoEm: null
 }
 const resumo = (c: Cliente): ResumoCliente => ({
-  id: c.id, nome: c.nome, tipo: c.tipo, documento: c.documento, telefone: c.telefone, proximoVencimento: null, faixa: null
+  id: c.id, nome: c.nome, tipo: c.tipo, documento: c.documento, telefone: c.telefone, semContato: false, proximoVencimento: null, faixa: null
 })
 
 function instalar(sobre: Partial<Api> = {}) {

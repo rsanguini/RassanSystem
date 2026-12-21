@@ -1,6 +1,6 @@
 import type { Db } from '../banco'
 import {
-  CONTATO_PROVISORIO, erroDocumento, erroEmail, erroTelefone, mascaraDocumento, mascaraTelefone
+  CONTATO_PROVISORIO, erroDocumento, erroEmail, erroTelefone, mascaraDocumento, mascaraTelefone, semContato
 } from '@/shared/campos'
 import { diasParaVencer, faixaVencimento } from '@/shared/dominio'
 import type { Cliente, FiltroClientes, NovoCliente, ResumoCliente } from '@/shared/tipos'
@@ -44,7 +44,6 @@ function validar(d: NovoCliente, anterior?: Cliente | null, confiavel = false) {
   if (d.tipo !== 'pessoa' && d.tipo !== 'empresa') throw new ValidacaoCliente('Informe se é pessoa ou empresa.')
   let telefone = vazioNulo(d.telefone)
   let email = vazioNulo(d.email)
-  if (!telefone && !email) throw new ValidacaoCliente('Informe um telefone ou e-mail.')
   let documento = vazioNulo(d.documento)
 
   if (!confiavel) {
@@ -82,8 +81,8 @@ export function obterCliente(db: Db, id: number): Cliente | null {
 }
 
 /**
- * `hoje` vira a data de criação. Exige nome e um contato; documento repetido NÃO é erro (ver achaDuplicado).
- * Telefone, e-mail e CPF/CNPJ preenchidos têm de estar completos e válidos; são guardados já formatados.
+ * `hoje` vira a data de criação. Só o nome é obrigatório (contato é opcional: quem não tem ganha o selo "sem contato"); documento repetido NÃO é erro (ver achaDuplicado).
+ * Telefone, e-mail e CPF/CNPJ, quando preenchidos, têm de estar completos e válidos; são guardados já formatados.
  * `opcoes.importacao`: caminho confiável do importador, que grava o contato provisório (CONTATO_PROVISORIO).
  */
 export function criarCliente(db: Db, d: NovoCliente, hoje: string, opcoes: { importacao?: boolean } = {}): Cliente {
@@ -126,9 +125,9 @@ export function achaDuplicado(db: Db, doc: string, ignorarId?: number): Cliente 
 
 export function buscarClientes(db: Db, f: FiltroClientes, hoje: string): ResumoCliente[] {
   const linhas = db.prepare(
-    `SELECT id, nome, tipo, documento, documento_digitos, telefone FROM clientes
+    `SELECT id, nome, tipo, documento, documento_digitos, telefone, email FROM clientes
      WHERE apagado_em IS NULL ${f.tipo ? 'AND tipo = ?' : ''}`
-  ).all(...(f.tipo ? [f.tipo] : [])) as (Pick<Linha, 'id' | 'nome' | 'tipo' | 'documento' | 'telefone'> & {
+  ).all(...(f.tipo ? [f.tipo] : [])) as (Pick<Linha, 'id' | 'nome' | 'tipo' | 'documento' | 'telefone' | 'email'> & {
     documento_digitos: string | null
   })[]
 
@@ -162,6 +161,7 @@ export function buscarClientes(db: Db, f: FiltroClientes, hoje: string): ResumoC
     const proximo = meusFims[0] ?? null
     lista.push({
       id: l.id, nome: l.nome, tipo: l.tipo, documento: l.documento, telefone: l.telefone,
+      semContato: semContato(l.telefone, l.email),
       proximoVencimento: proximo, faixa: proximo ? faixaVencimento(diasParaVencer(proximo, hoje)) : null
     })
   }
