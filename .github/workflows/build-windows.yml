@@ -1,11 +1,13 @@
 name: Instalador do Windows
 
-# Gera o instalador (.exe) do Sistema Rassan. Só roda quando alguém pede (Actions → Run workflow)
-# ou quando se cria uma tag de versão (v0.1.0, v0.2.0...). Nada é publicado: o instalador fica como
+# Gera o instalador (.exe) do Sistema Rassan. Roda quando alguém pede (Actions → Run workflow),
+# a cada envio na branch sistema-rassan ou quando se cria uma tag de versão (v0.1.0, v0.2.0...). Nada é publicado: o instalador fica como
 # "artifact" da execução, para baixar e entregar.
 on:
   workflow_dispatch:
   push:
+    branches:
+      - sistema-rassan
     tags:
       - 'v*'
 
